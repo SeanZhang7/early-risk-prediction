@@ -90,7 +90,7 @@ def errs():
 
 
 def sd(x):
-    return f"{x:+.3f}".replace("-", "$-$")
+    return f"{x:+.3f}".replace("0.", ".", 1).replace("-", "$-$")
 
 
 def pval(p):
@@ -121,7 +121,7 @@ def keytable():
             ("lean2_without_RE", "ft_logit", "Adapter $-$ 74 feat.", -1)]
     for a, b, label, sign in spec:
         r = pairs[(pairs.A == a) & (pairs.B == b)].iloc[0]
-        cells = [sd(sign * r['d_' + m]).replace("0.", ".") + f" ({pval(r['p_' + m + '_holm'])})" for m in ("roc", "pr", "f1")]
+        cells = [sd(sign * r['d_' + m]) + f" ({pval(r['p_' + m + '_holm'])})" for m in ("roc", "pr", "f1")]
         rows.append(f"{label} & " + " & ".join(cells) + " \\\\")
     rows.append(r"\bottomrule")
     return "\n".join(rows)
@@ -133,7 +133,7 @@ def lengthtable():
     n = d[d.config == "only_PHQ"].set_index("posts")
 
     def lab(b):
-        return b.replace(">=", "$\\geq$").replace("-", "--") + f" ({int(n.loc[b, 'n_depressed'])}/{int(n.loc[b, 'n_control'])})"
+        return b.replace(">=", "$\\geq$").replace("<", "$<$").replace("-", "--") + f" ({int(n.loc[b, 'n_depressed'])}/{int(n.loc[b, 'n_control'])})"
 
     rows = [r"\toprule", "Posts & " + " & ".join(lab(b) for b in bins) + " \\\\", r"\midrule"]
     for c in ["only_PHQ", "only_OWN_LIWC", "only_LSM", "only_LSMX_no_par", "only_BEHAVIOR", "lean_PHQ_plus_LIWC", "mental_emb",
@@ -152,15 +152,24 @@ def lsmtable():
              "only_LSMX_function": "Function-word score (rates)", "only_LSM_pronoun": "Four pronoun scores",
              "only_LSM_content": "Five content and emotion scores", "only_LSM": "All ten scores (counts)"}
     order = ["context_only", "only_LSM_function", "only_LSMX_function", "only_LSM_pronoun", "only_LSM_content", "only_LSM"]
-    rows = [r"\toprule", r"Configuration & \#feat. & ROC-AUC & PR-AUC & F1 & $\Delta$PR vs control \\", r"\midrule"]
+    rows = [r"\toprule", r"Configuration & \#feat. & ROC-AUC & PR-AUC & F1 & $\Delta$PR vs control & $\Delta$PR vs all ten \\",
+            r"\midrule"]
+
+    def cell(a, b):
+        d = p[(p.A == a) & (p.B == b)]
+        if not len(d):
+            return "--"
+        hp = d.p_pr_holm.iloc[0]
+        return f"{sd(d.d_pr.iloc[0])} ({f'{hp:.4f}'[1:] if hp < 0.01 else pval(hp)})"
+
+    main = pairs[(pairs.A == "only_LSM") & (pairs.B == "context_only")].iloc[0]
     for c in order:
         r = s.loc[c]
-        d = p[(p.A == c) & (p.B == "context_only")]
-        hp = d.p_pr_holm.iloc[0] if len(d) else None
-        ptxt = None if hp is None else (f"{hp:.4f}"[1:] if hp < 0.01 else pval(hp))
-        diff = f"{sd(d.d_pr.iloc[0])} ({ptxt})" if len(d) else "--"
+        vs_ctl = cell(c, "context_only")
+        if c == "only_LSM":
+            vs_ctl = f"{sd(main.d_pr)} ({pval(main.p_pr_holm)})$^\\dagger$"
         rows.append(f"{names[c]} & {int(r.n_features)} & {_ci(r, 'roc')} & "
-                    f"{_ci(r, 'pr')} & {f3(r.f1)} & {diff} \\\\")
+                    f"{_ci(r, 'pr')} & {f3(r.f1)} & {vs_ctl} & {cell(c, 'only_LSM')} \\\\")
     rows.append(r"\bottomrule")
     return "\n".join(rows)
 
@@ -169,7 +178,7 @@ def _ci(r, m):
     return f"{f3(r[m])} [{f3(r[m + '_lo'])}, {f3(r[m + '_hi'])}]"
 
 
-SPECS = {"tab_results": "lrccccc", "tab_early": "lccccc", "tab_errors": "lccccccccc", "tab_pairs": "llrcccrccrcc", "tab_key": "lccc", "tab_length": "lccc", "tab_lsm": "lrcccc"}
+SPECS = {"tab_results": "lrccccc", "tab_early": "lccccc", "tab_errors": "lccccccccc", "tab_pairs": "llrcccrccrcc", "tab_key": "lccc", "tab_length": "lccc", "tab_lsm": "lrccccc"}
 
 
 if __name__ == "__main__":

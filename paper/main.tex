@@ -103,7 +103,7 @@ Time span (days), median & 1181 & 388 \\
 Users with a self-report phrase & 83 (81\%) & 27 (3.4\%) \\
 \bottomrule
 \end{tabular}}
-\caption{Data. ``Self-report phrase'': at least one post matching a first-person pattern such as ``I was diagnosed with depression'' (Appendix~\ref{app:sr}).}
+\caption{Data after cleaning. IQR: interquartile range. ``Self-report phrase'': at least one post matching a first-person pattern such as ``I was diagnosed with depression'' (Appendix~\ref{app:sr}).}
 \label{tab:data}
 \end{table}
 
@@ -118,6 +118,7 @@ with $\rho=0.0078$ as in eRisk \citep{sadeque2018measuring}. The median runs ove
 We also report ROC-AUC and PR-AUC of a user's maximum probability, AUC after $n$ posts (the probability after $n$ posts, or after the last post for users with fewer), the share of users flagged within $n$ posts, precision, recall, F1 and the median delay.
 
 \section{Features and Models}
+\label{sec:features}
 
 \paragraph{Per-post feature groups.}
 Every group has features of the current post and history features computed within each user.
@@ -180,7 +181,7 @@ For errors we use the decisions of the three repeats: a user is an error of a co
 \begin{table*}[t]
 \centering\small
 \input{tab_results.tex}
-\caption{5$\times$3 cross-validation over 891 users (102 depressed): mean over repeats with 95\% bootstrap intervals for ROC-AUC and PR-AUC (prevalence 0.114); AUC@10 intervals are about $\pm$0.04. \#feat.\ includes three context features. F$_{\mathrm{lat}}$ is the latency-weighted F1. We call PHQ + 3 LIWC + LSM alignment the 74-feature set. The last row is not a cross-validated model; its ROC-AUC and PR-AUC rank users by the number of matching posts.}
+\caption{5$\times$3 cross-validation over 891 users (102 depressed; random PR-AUC .114): means over the three repeats with 95\% stratified bootstrap intervals (2000 draws). Interval half-widths not shown: AUC@10 .03--.06, F1 .01--.07, F$_{\mathrm{lat}}$ (latency-weighted F1) .02--.06. \#feat.\ includes the three context features (adapter: one post logit; frozen: 768 dimensions; TF-IDF: up to 200{,}000 n-grams). LSM: LSM-style scores (Section~\ref{sec:features}). 74-feature set: PHQ + 3 LIWC + LSM alignment. The last row is a fixed rule, not cross-validated; it ranks users by the number of matching posts (AUC@10: within the first 10 posts).}
 \label{tab:results}
 \end{table*}
 
@@ -201,14 +202,14 @@ So the LSM groups work mostly through content and emotion categories, not throug
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{fig_curves.pdf}
-\caption{Left: AUC after $n$ posts (score after the last post for users with fewer posts). Middle and right: share of depressed and of control users flagged within $n$ posts under the rule chosen in each outer fold. Solid: single feature groups; dashed: PHQ + 3 LIWC and the references. Bands: 95\% bootstrap intervals (500 draws).}
+\caption{ROC-AUC of the probability after $n$ posts (left) and share of all depressed (middle) and control users (right) flagged within $n$ posts under the rule chosen in each outer fold; $n\in\{1,2,3,5,10,20,50,100,200,500\}$, means over the three repeats. A user with fewer than $n$ posts keeps the last probability. Solid: single groups and the control; dashed: PHQ + 3 LIWC and references. Bands: 95\% bootstrap intervals (500 draws). LSM: LSM-style scores.}
 \label{fig:curves}
 \end{figure*}
 
 \begin{table*}[t]
 \centering\small
 \resizebox{0.85\textwidth}{!}{\input{tab_early.tex}}
-\caption{Earliness. Flagged $\leq$10: share of all depressed users flagged within 10 posts. Precision and delay are over the decisions of the chosen rule; delay is the median over detected depressed users, averaged over repeats.}
+\caption{Earliness. AUC@$n$: ROC-AUC of the probability after $n$ posts. Flagged $\leq$10: share of all 102 depressed users flagged within 10 posts. Precision and median delay: per repeat, averaged over repeats; Q1--Q3: quartiles of the delays of detected depressed users pooled over repeats. Self-report rule as in Table~\ref{tab:results}; ``--'': not computed.}
 \label{tab:early}
 \end{table*}
 
@@ -226,7 +227,7 @@ After 500 posts the false-alarm rate on control users is under 6\% for PHQ and L
 \begin{table}[t]
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
 \resizebox{\columnwidth}{!}{\input{tab_key.tex}}
-\caption{Key paired differences (mean over repeats; Holm-adjusted $p$ in parentheses; .004 and .002 are the smallest attainable values). 74 feat.: PHQ + 3 LIWC + LSM alignment. All 22 comparisons are in Appendix~\ref{app:pairs}.}
+\caption{Key paired differences A $-$ B (means over the three repeats) with the Holm-adjusted bootstrap $p$ in parentheses. With 2000 draws the smallest attainable adjusted values are .004 in families of nine comparisons and .002 in the family of four. 74 feat.: PHQ + 3 LIWC + LSM alignment. All 22 comparisons, with further tests, are in Appendix~\ref{app:pairs}.}
 \label{tab:key}
 \end{table}
 
@@ -246,14 +247,14 @@ Within the observed histories the learned models therefore mainly gain earliness
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{fig_errors.pdf}
-\caption{Left: misclassified users per configuration (wrong in $\ge2$ of 3 repeats). Middle and right: overlap (Jaccard index) of the sets of false negatives and of false positives. LSM-al.: LSM alignment; Beh.: behaviour; PHQ+L: PHQ + 3 LIWC; Adapter: adapter-tuned MentalRoBERTa.}
+\caption{Left: misclassified users (wrong in at least 2 of the 3 repeats) out of 102 depressed and 789 control users. Middle and right: Jaccard index (intersection over union) of the sets of false negatives and of false positives of two configurations. LSM: LSM-style scores, counts; LSM-al.: LSM alignment; Beh.: behaviour; PHQ+L: PHQ + 3 LIWC; Adapter: adapter-tuned MentalRoBERTa.}
 \label{fig:errors}
 \end{figure*}
 
 \begin{table*}[t]
 \centering\small
 \resizebox{0.85\textwidth}{!}{\input{tab_errors.tex}}
-\caption{Misclassified users (wrong in $\ge2$ of 3 repeats). Posts: median posts per user; MH: median share of posts with mental-health terms; SR: share with a self-report phrase. Recall is split by whether a depressed user has a self-report phrase (83 users) or not (19 users).}
+\caption{Misclassified users (wrong in at least 2 of the 3 repeats). Posts: median posts per user; MH: median over users of the share of posts with a mental-health term; SR: share of users with a self-report phrase (Appendix~\ref{app:sr}). Recall: same decisions, for depressed users with (83) and without (19) a self-report phrase.}
 \label{tab:errors}
 \end{table*}
 
@@ -284,7 +285,7 @@ With 23, 25 and 54 depressed users per bin, these values are only indicative.
 \begin{table}[t]
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
 \input{tab_length.tex}
-\caption{Recall of depressed users (false-alarm rate of control users) by number of posts per user (depressed/control users in parentheses); decisions as in Table~\ref{tab:errors}.}
+\caption{Recall of depressed users (false-alarm rate of control users) by posts per user; header: depressed/control users per bin. Majority decisions as in Table~\ref{tab:errors}; no intervals, so values are indicative.}
 \label{tab:length}
 \end{table}
 
@@ -293,29 +294,22 @@ Depressed users without a self-report phrase are harder for every configuration 
 
 \section{Discussion}
 
-Standalone, incremental and early signal lead to different conclusions.
-Style matching improves over the control but not demonstrably over PHQ with LIWC. PHQ leads the single groups in full-history ranking, while TF-IDF has the highest AUC@10 among the references, so the best ranker is not always the earliest alarm.
-PHQ similarity is the strongest and among the earliest signals, and the 74-feature combination we tested adds no significant gain to it.
-This fits how it is built: it scores every post against symptom statements, so it responds to symptom-like content from the first post on.
-LIWC categories give a coarser, word-list version of the same signal.
-Style matching and parent similarity describe an exchange. They are undefined for submissions and for comments without a parent, they need several posts, and they add little to PHQ.
-The split of the LSM scores (Appendix~\ref{app:lsm}) shows that what they do carry comes from content and emotion categories, not from function words, which are the core of language style matching.
-Behaviour and context mostly reflect how much a user writes. A control for this is necessary, because the position and number of posts alone give ROC-AUC .662.
+Standalone, incremental and early signal lead to different conclusions: PHQ leads the single groups in full-history ranking, while TF-IDF has the highest AUC@10, so the best ranker is not always the earliest alarm.
+PHQ similarity scores every post against symptom statements, so it responds to symptom-like content from the first post on; LIWC gives a coarser, word-list version of the same signal.
+Style matching and parent similarity describe an exchange. They are undefined for submissions and for comments without a parent, need several posts, and add little to PHQ; what they carry comes mostly from content and emotion categories, not from function words (Appendix~\ref{app:lsm}).
+Behaviour and context mostly reflect how much a user writes, and position and number of posts alone give ROC-AUC .662.
 
-This echoes the worry that confounding factors can inflate performance on social-media mental-health data \citep{harrigian-etal-2020-models}. Here the control is cheap, because the three context features exist in every setting.
+This echoes the worry that confounding factors can inflate performance on social-media mental-health data \citep{harrigian-etal-2020-models}; the control is cheap, because the three context features exist in every setting.
 The two families of systems depend differently on history length (Table~\ref{tab:length}), but concatenating the adapter logit with the 74 hand-crafted features did not improve on the adapter alone ($\Delta$PR $-.020$, Holm $p=1$; Appendix~\ref{app:pairs}).
 The error analysis points to two ideas that we did not test. One is pooling that keeps the strongest evidence instead of an average-like summary, since misses are users with a few strong posts in long histories. The other is a way to tell writing about depression from having it, since many false positives come from mental-health communities.
 Because the labels come from self-reported diagnoses, our results describe the detection of users who have disclosed a diagnosis. A rule that only looks for the disclosure reaches an F1 close to the best model and differs mainly in delay, so absolute F1 values should be read with the labelling in mind.
 
 \section{Conclusion}
 
-In a repeated cross-validation over 891 Reddit users, PHQ-9 item similarity is the strongest single feature group, and the 74-feature combination built on it adds no significant gain.
-The position and number of posts are a necessary control.
-Text-based groups detect from the first post, while style matching needs several, and its signal comes mostly from content and emotion categories, not function words.
-An adapter-tuned encoder is best but, after correction, not significantly better than hand-crafted features.
-The groups fail on different users, but different errors do not guarantee a useful combination: adding the hand-crafted features does not improve the adapter.
-Misses go with sparse mental-health evidence in long histories (recall of the text systems falls as histories grow), and false alarms go with topic. Both findings are descriptive.
-The results support an analysis of features, not a claim of state-of-the-art detection, and they concern users who disclosed a diagnosis.
+In a repeated cross-validation over 891 Reddit users, PHQ-9 item similarity is the strongest single feature group, and the 74-feature combination built on it adds no significant gain. The position and number of posts are a necessary control.
+Text-based groups detect from the first post; style matching needs several posts, and its signal comes mostly from content and emotion categories.
+An adapter-tuned encoder is best but, after correction, not significantly better than hand-crafted features, and adding the hand-crafted features does not improve it.
+Misses go with sparse evidence in long histories and false alarms with topic; both findings are descriptive and concern users who disclosed a diagnosis.
 
 \section*{Limitations}
 
@@ -396,7 +390,7 @@ We therefore describe these as suggestive.
 \begin{table*}[t]
 \centering\scriptsize
 \resizebox{\textwidth}{!}{\input{tab_pairs.tex}}
-\caption{Pre-specified paired comparisons. Families: 1 references, 2 TF-IDF baseline, 3 feature groups and control. Differences are A $-$ B, mean over repeats. 74 feat.: PHQ + 3 LIWC + LSM alignment; 4 LSM: four count-LSM scores. Holm values of .004 and .002 are the smallest attainable with 2000 draws.}
+\caption{Pre-specified paired comparisons. Families: 1 references, 2 TF-IDF baseline, 3 feature groups and control. Differences are A $-$ B, means over the three repeats. Holm: two-sided bootstrap $p$ (2000 draws) adjusted within the family; .004 and .002 are the smallest attainable values. NB: Nadeau--Bengio corrected resampled $t$-test over the 15 outer folds (unadjusted). DeLong (ROC-AUC of the peak probability) and McNemar (exact, on the alarm decisions): median $p$ over the three repeats (unadjusted). 74 feat.: PHQ + 3 LIWC + LSM alignment; 4 LSM: four count-based LSM-style scores.}
 \label{tab:pairs}
 \end{table*}
 
@@ -411,12 +405,12 @@ The function-word score alone does not beat the control in PR-AUC. The function-
 The content and emotion scores alone are within .013 ROC-AUC and .009 PR-AUC of all ten scores, which is not significant.
 The feature counts differ (7 to 73), and the scores also depend on what a user writes and replies to, so the table does not isolate style.
 
-\begin{table}[t]
-\centering\scriptsize\setlength{\tabcolsep}{3pt}
-\resizebox{\columnwidth}{!}{\input{tab_lsm.tex}}
-\caption{LSM score split (exploratory). Last column: difference in PR-AUC to the context-only control, with the Holm-adjusted $p$ in parentheses (family of seven).}
+\begin{table*}[t]
+\centering\footnotesize
+\input{tab_lsm.tex}
+\caption{LSM score split (exploratory). Means over the three repeats with 95\% bootstrap intervals (2000 draws). The last two columns give the difference in PR-AUC to the context-only control and to all ten scores, with the Holm-adjusted bootstrap $p$ in parentheses; the seven comparisons form one family, so .0035 is the smallest attainable value. ``--'': not compared. $^\dagger$From the pre-specified family 3 (Table~\ref{tab:pairs}).}
 \label{tab:lsm}
-\end{table}
+\end{table*}
 
 \section{Self-Report Patterns}
 \label{app:sr}
