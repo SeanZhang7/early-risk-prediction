@@ -154,3 +154,16 @@ EXPERIMENTS_V2["ft_logit_plus_lean2"] = ["ft_logit"] + _lean2
 # RE-free combinations used by the repeated cross-validation (no feature is trained on labels except ft_logit).
 EXPERIMENTS_V2["mental_plus_lean2_without_RE"] = MENTAL_COLS + EXPERIMENTS_V2["lean2_without_RE"]
 EXPERIMENTS_V2["ft_logit_plus_lean2_without_RE"] = ["ft_logit"] + EXPERIMENTS_V2["lean2_without_RE"]
+
+# Which LSM scores carry the signal: the function-word score (the canonical LSM), the person pronouns, or the content and
+# emotion categories. Same history features as only_LSM, plus the three context features.
+_LSM_SPLIT = {"function": ["LSM_mean"],
+              "pronoun": ["first_person_singular", "second_person", "third_person_singular", "third_person_plural"],
+              "content": ["social_mean", "positive_mean", "negative_mean", "cognitive_process", "perceptual_process"]}
+_LSM_HISTORY = ("max_so_far", "min_so_far", "max_gap_so_far", "delta", "rolling_std", "cummean")
+for _p, _scores in _LSM_SPLIT.items():
+    EXPERIMENTS_V2[f"only_LSM_{_p}"] = _keep_v3([c for s in _scores for c in [s] + [f"{s}_{h}" for h in _LSM_HISTORY]]
+                                                 + _ctx)
+# Rate-based version of the function-word score (alignment variant): lsmr_ and dlsm_ with running means.
+EXPERIMENTS_V2["only_LSMX_function"] = _keep_v3([f"{p}_LSM_mean{s}" for p in ("lsmr", "dlsm") for s in ("", "_cummean")]
+                                                 + _ctx)
