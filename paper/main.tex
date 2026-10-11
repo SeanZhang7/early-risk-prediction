@@ -22,67 +22,69 @@ A Repeated Cross-Validation and Error Analysis on Reddit Users}
 \maketitle
 
 \begin{abstract}
-Early depression detection systems are usually compared on a single split with few positive users, so it remains unclear what individual linguistic features contribute, how early they help, and which users they fail on.
-We analyse feature groups (PHQ-9 item similarity, LIWC categories, language style matching, parent-text similarity, posting behaviour) with a shared causal Transformer, using 5$\times$3 repeated cross-validation over 891 Reddit users (102 labelled depressed), alarm rules chosen only on training users, and family-wise corrected paired tests.
-PHQ-9 similarity is the strongest single group (ROC-AUC 0.952, PR-AUC 0.742) and is significantly better than both style-matching variants; its advantage over LIWC is smaller and less robust across tests, and a 74-feature combination built on it is not significantly better.
-A control that knows only post position and volume already reaches ROC-AUC 0.662.
-Text-based groups rank users after one post, whereas style matching needs several.
-An adapter-tuned MentalRoBERTa has the best scores (ROC-AUC 0.963) and is better than TF-IDF and, more narrowly, frozen embeddings, but its advantage over a 74-feature combination is not significant after correction.
-Users missed by the stronger groups have little mental-health vocabulary in their histories, a pattern we describe without a causal claim.
-Because labels come from self-reported diagnoses, ``early'' means after fewer posts, not before disclosure or onset.
+Early depression detection systems are usually compared on one train/test split with only a few depressed users. It is therefore unclear what each linguistic feature adds, how early it helps, and which users it fails on.
+We compare feature groups (PHQ-9 item similarity, LIWC categories, style matching with the parent text, parent-text similarity, posting behaviour) inside one shared causal Transformer.
+We use 5$\times$3 repeated cross-validation over 891 Reddit users (102 labelled depressed), choose the alarm rule on training users only, and test differences with Holm-corrected paired tests.
+PHQ-9 similarity is the strongest single group (ROC-AUC 0.952, PR-AUC 0.742). It is clearly better than both style-matching variants and somewhat better than LIWC, and a 74-feature combination built on it is not significantly better.
+A control that knows only the position and number of a user's posts already reaches ROC-AUC 0.662.
+Splitting the style-matching scores shows that the function-word score, which is closest to the original language style matching, adds little beyond this control. Most of the signal comes from content and emotion categories.
+Text-based groups rank users after one post, while style matching needs several.
+An adapter-tuned MentalRoBERTa scores best (ROC-AUC 0.963) and beats TF-IDF and, by a smaller margin, frozen embeddings, but it is not significantly better than the 74-feature set after correction.
+Users missed by the stronger groups write little about mental health in long histories. For most of them the disclosure post itself gets a high score, but the sequence model does not keep it.
+Labels come from self-reported diagnoses, so ``early'' means after fewer posts, not before disclosure or onset.
 \end{abstract}
 
 \section{Introduction}
 
-Early risk detection asks a system to read a user's writings in order and to raise an alarm as soon as there is enough evidence of a condition.
-The eRisk lab has run such tasks on Reddit users since 2017 \citep{losada2017erisk,losada2018overview}, and its 2025 edition introduced a contextualised early depression detection task \citep{parapar2025overview}.
-Systems range from classifiers over hand-crafted linguistic features \citep{trotzek2020utilizing} to fine-tuned Transformers, but they are typically compared on one train/test split that contains a few dozen positive users.
-On such splits, differences of a few points in F1 cannot be resolved, and it is rarely clear which linguistic signals a system actually relies on.
+An early risk detection system reads a user's posts in order and raises an alarm as soon as it has seen enough evidence of a condition.
+The eRisk lab has run such tasks on Reddit users since 2017 \citep{losada2017erisk,losada2018overview}. Its 2025 edition added a task with conversational context \citep{parapar2025overview}.
+Systems range from classifiers over hand-crafted linguistic features \citep{trotzek2020utilizing} to fine-tuned Transformers. Most are compared on a single train/test split with a few dozen depressed users.
+On such a split, a difference of a few F1 points cannot be resolved, and it is rarely clear which linguistic signals a system really relies on.
 
-Three properties of the data make the question harder.
-First, positives are rare: the collection we use has 102 depressed users among 891.
-Second, depressed users write much more: the median depressed user has 525 posts, the median control user 216.
-Position and volume of posts are therefore informative on their own, and any claim about a linguistic feature needs a control that knows nothing but position and volume.
-Third, labels come from self-reported diagnoses, so errors are not necessarily model errors, and the kinds of users that features miss or wrongly flag are informative about what the features measure.
-Throughout, \emph{depressed} and \emph{control} denote these collection labels, not independently established clinical states \citep{chancellor2020methods}, and the disclosure statements remain in the histories: \emph{early} means after fewer observed posts, not before disease onset or before a user's first disclosure.
+Three properties of the data make this harder.
+First, depressed users are rare: our collection has 102 among 891.
+Second, depressed users write much more. The median depressed user has 525 posts, the median control user 216.
+The position and number of posts are therefore informative on their own, so a claim about a linguistic feature needs a control that knows only these two things.
+Third, the labels come from self-reported diagnoses. Some errors may therefore be label problems rather than model problems, and the users that a feature misses or wrongly flags tell us something about what the feature measures.
+Below, \emph{depressed} and \emph{control} are the collection's labels, not clinical states \citep{chancellor2020methods}. The disclosure statements stay in the histories, so \emph{early} means after fewer posts, not before onset or before a user's first disclosure.
 
-We separate three kinds of evidence that can lead to different conclusions: \emph{standalone} signal (does a group beat the control for position and volume?), \emph{incremental} signal (does it add to a stronger group?) and \emph{early} signal (is it available after few posts?).
-We therefore ask four questions.
-\textbf{RQ1:} which feature groups carry signal beyond post position and volume?
+We look at three kinds of signal, which can lead to different conclusions: \emph{standalone} (does a group beat the control for position and number of posts?), \emph{incremental} (does it add to a stronger group?) and \emph{early} (is it available after a few posts?).
+We ask four questions.
+\textbf{RQ1:} which feature groups carry signal beyond post position and number?
 \textbf{RQ2:} how early does each group detect?
 \textbf{RQ3:} do features beyond PHQ-9 similarity, or a fine-tuned encoder, add anything?
 \textbf{RQ4:} which users does each group get wrong, and why?
-To answer them, we make three contributions:
+The paper makes three contributions:
 \begin{itemize}\itemsep0pt
-\item an evaluation protocol that is free of leakage across folds, uses repeated cross-validation over all labelled users, selects the alarm rule only on out-of-fold predictions of the training users, and tests differences in pre-specified families with Holm correction;
-\item a comparison of single feature groups and their combinations with a position-and-volume control, in terms of ranking quality, earliness (AUC after $n$ posts, alarm delay) and decision quality, with frozen and adapter-tuned MentalRoBERTa and a TF-IDF classifier as references;
-\item an error analysis by feature group: which depressed users are missed and which control users are flagged, by which groups, and how this depends on the history length and on explicit self-reports.
+\item an evaluation protocol without leakage across folds: repeated cross-validation over all labelled users, an alarm rule chosen only on out-of-fold predictions of the training users, and pre-specified families of paired tests with Holm correction;
+\item a comparison of single feature groups and their combinations against a position-and-number control, in ranking quality, earliness (AUC after $n$ posts, alarm delay) and decision quality, with frozen and adapter-tuned MentalRoBERTa and a TF-IDF classifier as references;
+\item an error analysis by feature group: which depressed users are missed, which control users are flagged, by which groups, and how this depends on history length and on explicit self-reports.
 \end{itemize}
 
 \section{Related Work}
 
 \paragraph{Early detection in eRisk.}
-The eRisk collection pairs Reddit users with labels derived from explicit mentions of a diagnosis and introduced the ERDE measure of early-detection performance \citep{losada2016test}; the lab has since repeated depression tasks and added others \citep{losada2017erisk,losada2018overview,parapar2022overview,parapar2025overview}.
+The eRisk collection pairs Reddit users with labels taken from explicit mentions of a diagnosis. It introduced the ERDE measure for early detection \citep{losada2016test}, and the lab has since repeated the depression task and added others \citep{losada2017erisk,losada2018overview,parapar2022overview,parapar2025overview}.
 \citet{sadeque2018measuring} proposed a latency-weighted F1, which we use.
-Early detection systems include the text classification framework of \citet{burdisso2019text} and neural networks with linguistic metadata \citep{trotzek2020utilizing}; we use a causal Transformer over per-post features so that the alarm rule can be applied to a probability after every post.
+Existing systems include the text classification framework of \citet{burdisso2019text} and neural networks with linguistic metadata \citep{trotzek2020utilizing}. We use a causal Transformer over per-post features, so that the alarm rule can read a probability after every post.
 
 \paragraph{Linguistic and psychometric signals.}
-\citet{decho2013predicting} predicted depression from social media with behavioural and linguistic features, and \citet{coppersmith-etal-2014-quantifying} and \citet{yates-etal-2017-depression} built corpora around self-reported diagnoses.
-We use signals with a psychological motivation: similarity to the items of the PHQ-9 questionnaire \citep{kroenke2001phq}, scored with the embedding-similarity item scoring of \citet{lahnala2025unifying}; category rates from LIWC \citep{pennebaker2015liwc}; and language style matching between a comment and the text it replies to \citep{ireland2010language}.
-Mental-health encoders such as MentalRoBERTa, a RoBERTa model \citep{liu2019roberta} further pre-trained on mental-health posts \citep{ji-etal-2022-mentalbert}, and parameter-efficient adapters \citep{houlsby2019parameter,pfeiffer-etal-2020-adapterhub,poth-etal-2023-adapters} serve as references.
+\citet{decho2013predicting} predicted depression from social media with behavioural and linguistic features. \citet{coppersmith-etal-2014-quantifying} and \citet{yates-etal-2017-depression} built corpora around self-reported diagnoses.
+We use signals that have a psychological motivation. The first is similarity to the items of the PHQ-9 questionnaire \citep{kroenke2001phq}. We score it by comparing a post with prototypical first-person statements, an idea that \citet{varadarajan2024archetypes} used for suicide risk, together with the embedding-similarity item scoring of \citet{lahnala2025unifying}. The others are category rates from LIWC \citep{pennebaker2015liwc} and the match in word use between a comment and the text it replies to, inspired by language style matching \citep{ireland2010language}.
+MentalRoBERTa is a RoBERTa model \citep{liu2019roberta} further pre-trained on mental-health posts \citep{ji-etal-2022-mentalbert}. We use it, with and without parameter-efficient adapters \citep{houlsby2019parameter,pfeiffer-etal-2020-adapterhub,poth-etal-2023-adapters}, as a reference.
 
 \paragraph{Validity of evaluation.}
-Proxy labels have limited external validity \citep{ernala2019methodological,harrigian-etal-2020-models}, available datasets differ in quality \citep{harrigian-etal-2021-state}, and studies rarely validate their methodology \citep{chancellor2020methods}.
-On the statistical side, small samples give large error bars \citep{varoquaux2018cross}, paired tests need care when training sets overlap \citep{dietterich1998approximate,nadeau2003inference,demsar2006statistical}, and selecting a configuration on the data used for evaluation biases the estimate \citep{cawley2010overfitting}.
-We follow these recommendations with repeated cross-validation, a selection of the alarm rule that never uses held-out users, and paired tests with multiplicity correction.
+Proxy labels have limited external validity \citep{ernala2019methodological,harrigian-etal-2020-models}, the available datasets differ in quality \citep{harrigian-etal-2021-state}, and studies rarely check their own methods \citep{chancellor2020methods}.
+On the statistical side, small samples give large error bars \citep{varoquaux2018cross}, paired tests need care when training sets overlap \citep{dietterich1998approximate,nadeau2003inference,demsar2006statistical}, and choosing a configuration on the evaluation data biases the estimate \citep{cawley2010overfitting}.
+We follow these recommendations: repeated cross-validation, an alarm rule that never uses held-out users, and paired tests with a multiplicity correction.
 
 \section{Data and Task}
 
 \paragraph{Data.}
-We use the labelled collection released for eRisk 2025 Task~2: Reddit users with the submissions and comments they wrote, the text they replied to, and a label stating whether the user explicitly mentioned a depression diagnosis \citep{parapar2025overview}.
-The release has 909 users; we drop empty posts and posts whose text was removed or deleted, after which 18 control users have no post left, giving 891 users (102 depressed) and 343{,}153 posts, without truncation or down-sampling.
+We use the labelled collection from eRisk 2025 Task~2: Reddit users with the submissions and comments they wrote, the text each comment replied to, and a label saying whether the user explicitly mentioned a depression diagnosis \citep{parapar2025overview}.
+The release has 909 users. We drop empty posts and posts whose text was removed or deleted. This leaves no post for 18 control users, so we keep 891 users (102 depressed) with 343{,}153 posts, without truncation or down-sampling.
 Table~\ref{tab:data} summarises the data.
-Depressed users write more posts, longer posts, over longer periods, and more of their posts are comments with a known parent text.
+Depressed users write more posts, longer posts and over longer periods, and more of their posts are comments with a known parent text.
 
 \begin{table}[t]
 \centering\footnotesize
@@ -107,66 +109,69 @@ Users with a self-report phrase & 83 (81\%) & 27 (3.4\%) \\
 
 \paragraph{Task and alarm rule.}
 After each post $t$ the system outputs a probability $p_t$ that the user is depressed.
-An alarm is raised at the first post $d$ such that $p_{d-k+1},\dots,p_d\ge\theta$, and $d$ is the delay; users without an alarm are predicted negative.
-The pair $(\theta,k)$ is chosen with $\theta\in\{0.05,\dots,0.95\}$ and $k\in\{1,3,5,10\}$ to maximise the latency-weighted F1,
+It raises an alarm at the first post $d$ for which $p_{d-k+1},\dots,p_d\ge\theta$; $d$ is the delay. Users without an alarm count as negative.
+We choose $(\theta,k)$ from $\theta\in\{0.05,\dots,0.95\}$ and $k\in\{1,3,5,10\}$ to maximise the latency-weighted F1,
 \begin{equation*}
 F_{\mathrm{lat}} = F_1\cdot\bigl(1-\operatorname{median}_{\text{TP}}\,(-1+\tfrac{2}{1+e^{-\rho (d-1)}})\bigr),
 \end{equation*}
-with $\rho=0.0078$ as in eRisk \citep{sadeque2018measuring}, where the median is over detected depressed users.
-We also report ROC-AUC and PR-AUC of the maximum probability of a user, AUC after $n$ posts (the probability after $n$ posts, or after the last post for users with fewer), the share of users flagged within $n$ posts, precision, recall, F1 and the median delay.
+with $\rho=0.0078$ as in eRisk \citep{sadeque2018measuring}. The median runs over detected depressed users.
+We also report ROC-AUC and PR-AUC of a user's maximum probability, AUC after $n$ posts (the probability after $n$ posts, or after the last post for users with fewer), the share of users flagged within $n$ posts, precision, recall, F1 and the median delay.
 
 \section{Features and Models}
 
 \paragraph{Per-post feature groups.}
-Every group is described by features of the current post and by history features computed within each user.
-The PHQ total, the cosine similarity and the ten LSM scores have a running maximum and minimum, their difference, the change from the previous post, a rolling standard deviation over 5 posts and a running mean; the nine PHQ items have a running maximum; LIWC, behaviour and alignment features have the current value and a running mean.
+Every group has features of the current post and history features computed within each user.
+The PHQ total, the cosine similarity and the ten LSM scores come with a running maximum and minimum, their difference, the change from the previous post, a rolling standard deviation over 5 posts and a running mean. The nine PHQ items have a running maximum. LIWC, behaviour and alignment features have the current value and a running mean.
 Features are standardised with training statistics and clipped to $\pm10$.
-\textbf{PHQ} (28 features): cosine similarity between a post and nine first-person archetype sentences, one per PHQ-9 item (Appendix~\ref{app:phq}), computed with mxbai-embed-large-v1 \citep{lee2024mxbai,li2023angle} following \citet{lahnala2025unifying}, their mean, and running maxima per item.
-These are similarities inspired by symptoms, not observed PHQ responses or validated estimates of severity.
+\textbf{PHQ} (28 features): similarity between a post and nine first-person archetype sentences, one per PHQ-9 item (Appendix~\ref{app:phq}), computed with mxbai-embed-large-v1 \citep{lee2024mxbai,li2023angle} following \citet{lahnala2025unifying}, plus their mean and a running maximum per item.
+These are similarities inspired by symptoms, not PHQ answers and not validated estimates of severity.
 \textbf{LIWC} (33): rates of 15 categories in the post's own text (e.g.\ sadness, anxiety, health, negative emotion, first-person singular) from LIWC2015 \citep{pennebaker2015liwc}.
-\textbf{LSM} (73): language style matching \citep{ireland2010language} between a comment and its parent on ten LIWC-based group scores computed on word counts, as in our initial pipeline (defined below).
-\textbf{LSM alignment} (43): the same score on word rates, plus the signed difference of the group rates between comment and parent.
+\textbf{LSM} (73): how closely a comment's word use matches that of the post it replies to, on ten LIWC-based scores computed from word counts, as in our first pipeline (defined below). The idea comes from language style matching \citep{ireland2010language}, but only one of the ten scores is built from function words alone.
+\textbf{LSM alignment} (43): the same scores on word rates, plus the signed difference between the group rates of comment and parent.
 \textbf{Cosine similarity} (10): similarity of sentence embeddings (all-MiniLM-L6-v2; \citealp{reimers-gurevych-2019-sentence}) between a comment and its parent.
 \textbf{Behaviour} (9): log word count, posting between 00:00 and 05:59 UTC, log time since the previous post.
 LSM, alignment and cosine similarity exist only for comments whose parent text is known (about 60\% of the rows).
-In every single-group run we add three \textbf{context} features: log post index, comment indicator and parent-known indicator; the feature counts above include them.
-\textbf{Context only} uses just these three and is our control for position and volume.
+In every single-group run we add three \textbf{context} features: log post index, comment indicator and parent-known indicator. The feature counts above include them.
+\textbf{Context only} uses just these three and is our control for the position and number of posts.
 
-\paragraph{Style matching.}
-For a comment and its parent, count LSM scores each LIWC category $c$ with word counts $a_c,b_c$ as $1-|a_c-b_c|/(a_c+b_c+\epsilon)$ and averages the categories into ten groups $G$ (function words, social, positive, negative, four person and pronoun groups, cognitive, perceptual).
+\paragraph{Style matching scores.}
+For a comment and its parent, the count-based score of a LIWC category $c$ with word counts $a_c,b_c$ is $1-|a_c-b_c|/(a_c+b_c+\epsilon)$. We average it over the categories of a group $G$.
+The ten groups are: function words (articles, auxiliary verbs, conjunctions, adverbs, personal and impersonal pronouns, prepositions, negations, quantifiers, common verbs); four pronoun groups (I, you, he/she, they); and five content or emotion groups (social, positive emotion, negative emotion, cognitive process, perceptual process).
+Only the first group follows the original definition of language style matching, which is built on function words. We therefore call all ten scores LSM-style scores.
 The alignment variant uses category rates $r_c$ (comment) and $q_c$ (parent):
 \begin{align*}
 m_G &= \tfrac{1}{|G|}\textstyle\sum_{c\in G}\bigl(1-\tfrac{|r_c-q_c|}{r_c+q_c+10^{-6}}\bigr),\\
 \delta_G &= \tfrac{1}{|G|}\textstyle\sum_{c\in G}(r_c-q_c).
 \end{align*}
-Two zero rates give a score of one, which can make sparse texts look aligned, and normalisation does not remove topical or interaction-selection effects.
-Counts mix in text length; we keep this variant as an empirical comparator, not as canonical LSM.
+Two zero rates give a score of one, so sparse texts can look aligned, and the normalisation does not remove topic or reply-selection effects.
+Counts mix in text length. We keep the count variant as a comparison, not as canonical LSM.
 
 \paragraph{Sequence model.}
-A linear projection feeds a 3-layer Transformer encoder (hidden size 256, 4 heads, dropout 0.3, 4.0M parameters) with a causal mask, so the output after post $t$ depends only on posts $1..t$ \citep{vaswani2017attention}.
-It is trained with a per-post binary cross-entropy against the user label, each user weighted equally, a class weight equal to the ratio of negative to positive users, AdamW \citep{loshchilov2017decoupled} (learning rate $3\cdot10^{-5}$) and early stopping on 12\% of the training users.
+A linear layer feeds a 3-layer Transformer encoder (hidden size 256, 4 heads, dropout 0.3, 4.0M parameters) with a causal mask, so the output after post $t$ depends only on posts $1..t$ \citep{vaswani2017attention}.
+We train it with a per-post binary cross-entropy against the user label. Each user has equal weight, positive users are weighted by the ratio of negative to positive users, the optimiser is AdamW \citep{loshchilov2017decoupled} (learning rate $3\cdot10^{-5}$), and early stopping uses 12\% of the training users.
 
 \paragraph{Reference systems.}
-\textbf{Frozen MentalRoBERTa}: mean-pooled last-layer embeddings (768 dimensions) of each post, used in place of the hand-crafted features.
-\textbf{Adapter-tuned MentalRoBERTa}: a bottleneck adapter and classification head on the same encoder, trained on posts with the user label (3 epochs, at most 200 posts per user and epoch); its logit is the only input apart from the context features.
-\textbf{TF-IDF}: word 1--2-gram TF-IDF with logistic regression on posts; the user score after $n$ posts is the running mean of the post logits.
+\textbf{Frozen MentalRoBERTa}: mean-pooled last-layer embeddings (768 dimensions) of each post, used instead of the hand-crafted features.
+\textbf{Adapter-tuned MentalRoBERTa}: a bottleneck adapter and a classification head on the same encoder, trained on posts with the user label (3 epochs, at most 200 posts per user and epoch). Its logit is the only input besides the context features.
+\textbf{TF-IDF}: word 1--2-gram TF-IDF with logistic regression on posts. The user score after $n$ posts is the running mean of the post logits.
 \textbf{Self-report rule}: no learning; an alarm at the first post that matches the self-report pattern.
-It is not a model of depression but shows what the labelling alone yields.
+It does not model depression. It shows what the labelling alone gives.
 
 \section{Evaluation Protocol}
 
 We pool the 891 users and run stratified 5-fold cross-validation three times (15 outer folds).
-In each outer fold the sequence model is trained exactly as above on the outer training users with an inner 5-fold cross-validation; the pooled inner out-of-fold probabilities of the training users select $(\theta,k)$, and the five inner models are averaged on the held-out users.
-Every user is therefore predicted once per repeat by models that never saw it, and the rule is never tuned on held-out users \citep{cawley2010overfitting}.
-Components fitted with labels are refitted inside every outer fold: the adapter is retrained on the outer training users (three inner models) and the TF-IDF classifier is refitted.
-A relative-entropy feature from language models fitted on depressed and control posts would need the same nested refitting and is not used.
+In each outer fold we train the sequence model as above on the outer training users, with an inner 5-fold cross-validation. The pooled inner out-of-fold probabilities of the training users select $(\theta,k)$, and the five inner models are averaged on the held-out users.
+So every user is predicted once per repeat by models that never saw it, and the rule is never tuned on held-out users \citep{cawley2010overfitting}.
+Anything fitted with labels is refitted inside every outer fold: the adapter is retrained on the outer training users (three inner models), and so is the TF-IDF classifier.
+A relative-entropy feature, as in \citet{varadarajan2024archetypes}, measures how surprising a post is to language models fitted on depressed and on control posts. It would need the same refitting, so we do not use it.
 All configurations share splits and seeds.
 
-Metrics are means over the three repeats, with 95\% intervals from a stratified bootstrap over users (2000 draws, identical for all configurations, repeats averaged inside each draw).
-Differences are tested in three pre-specified families (9 comparisons among references; 4 against the TF-IDF baseline; 9 among feature groups and against the control) with two-sided bootstrap $p$-values of the mean difference and Holm adjustment inside each family \citep{holm1979simple}.
-With 2000 draws the smallest attainable $p$ is $1/2001$, so Holm-adjusted values of .004 (families of nine) and .002 (four) mean $p$ at the resolution limit.
+Metrics are means over the three repeats, with 95\% intervals from a stratified bootstrap over users (2000 draws, the same for all configurations; the three repeats are averaged inside each draw).
+We test differences in three pre-specified families: 9 comparisons among the references, 4 against the TF-IDF baseline, and 9 among feature groups and against the control. Each uses two-sided bootstrap $p$-values of the mean difference, with Holm adjustment inside the family \citep{holm1979simple}.
+With 2000 draws the smallest possible $p$ is $1/2001$, so a Holm-adjusted value of .004 (families of nine) or .002 (four) means $p$ at the resolution limit.
 Nadeau--Bengio corrected resampled $t$-tests \citep{nadeau2003inference}, DeLong tests \citep{delong1988comparing} and McNemar tests \citep{mcnemar1947note} are in Appendix~\ref{app:pairs}.
-Error analysis uses the decisions of the three repeats: a user is an error of a configuration if it is misclassified in at least two of them.
+The split of the LSM scores (Appendix~\ref{app:lsm}) was added after the main results. It has its own Holm family of seven comparisons and is exploratory.
+For errors we use the decisions of the three repeats: a user is an error of a configuration if it is misclassified in at least two of them.
 
 \section{Results}
 
@@ -180,10 +185,16 @@ Error analysis uses the decisions of the three repeats: a user is an error of a 
 \end{table*}
 
 Table~\ref{tab:results} ranks the groups: PHQ (ROC-AUC .952, PR-AUC .742) $>$ LIWC (.926, .660) $>$ LSM counts (.874, .556) $>$ LSM alignment (.851, .478) $>$ behaviour (.808, .375) $>$ cosine similarity (.727, .303).
-PHQ is better than LIWC (ROC $+.027$, PR $+.082$; Holm $p=.004$ and $.024$), than LSM counts and than LSM alignment (PR $+.186$ and $+.264$; $p=.004$).
-Every group exceeds the context-only control in ROC-AUC (Holm $p\le.018$), but in PR-AUC only PHQ, LIWC and the two LSM variants do ($p\le.042$); behaviour and cosine similarity do not ($p=.686$).
-The control matters: position and volume alone reach ROC-AUC .662 and PR-AUC .333, and its decision rule flags 583 of the 789 control users (precision .137).
-The differences in ROC-AUC between PHQ and the other groups, and between each group and the control, also hold under the Nadeau--Bengio test; the PR-AUC and F1 differences between PHQ and LIWC are significant only under the bootstrap test, so we regard them as suggestive (Appendix~\ref{app:pairs}).
+PHQ beats LIWC (ROC $+.027$, PR $+.082$; Holm $p=.004$ and $.024$), LSM counts and LSM alignment (PR $+.186$ and $+.264$; $p=.004$).
+Every group is above the context-only control in ROC-AUC (Holm $p\le.018$). In PR-AUC only PHQ, LIWC and the two LSM variants are ($p\le.042$); behaviour and cosine similarity are not ($p=.686$).
+The control matters: the position and number of posts alone give ROC-AUC .662 and PR-AUC .333, and its decision rule flags 583 of the 789 control users (precision .137).
+The ROC-AUC differences between PHQ and the other groups, and between each group and the control, also hold under the Nadeau--Bengio test. The PR-AUC and F1 differences between PHQ and LIWC are significant only under the bootstrap test, so we treat them as suggestive (Appendix~\ref{app:pairs}).
+
+\paragraph{Which LSM scores carry the signal?}
+The LSM groups hold ten scores, and only one of them is a function-word score. To see which ones matter, we ran each part alone (Appendix~\ref{app:lsm}; exploratory).
+The function-word score is above the control in ROC-AUC (.758 against .662, Holm $p=.0035$) but not in PR-AUC (.343 against .333, $p=1$); its rate version is similar (.751 and .313).
+The five content and emotion scores are close to all ten scores together (ROC-AUC .862 against .874, PR-AUC .547 against .556; neither difference is significant), and they are above the control in PR-AUC ($+.214$, $p=.0035$). The four pronoun scores lie in between.
+So the LSM groups work mostly through content and emotion categories, not through function words. These scores also depend on what a user writes and replies to, so this is not a clean measure of style.
 
 \subsection{How early each group detects (RQ2)}
 
@@ -201,13 +212,13 @@ The differences in ROC-AUC between PHQ and the other groups, and between each gr
 \label{tab:early}
 \end{table*}
 
-After a single post (Figure~\ref{fig:curves}, left; Table~\ref{tab:early}), LIWC (AUC .763) and PHQ (.748) already rank users, as do behaviour (.702) and the three references that read the post text (.80--.82), whereas LSM, LSM alignment and cosine similarity are at .53--.56: they exist only for comments with a known parent and need several posts to accumulate.
+After a single post (Figure~\ref{fig:curves}, left; Table~\ref{tab:early}), LIWC (AUC .763) and PHQ (.748) already rank users, as do behaviour (.702) and the three references that read the post text (.80--.82). LSM, LSM alignment and cosine similarity are at .53--.56. They exist only for comments with a known parent and need several posts to build up.
 At 10 posts PHQ reaches .875 and LIWC .847; at 100 posts PHQ (.922) is close to the adapter-tuned encoder (.936).
-Among the informative groups, LIWC and PHQ have the same median delay (14 posts) and LIWC flags slightly more depressed users within 10 posts (.31 against .28 of all depressed users), but LIWC is less precise than PHQ (.613 against .699); LSM counts is slowest (median 40 posts).
-The combination of PHQ and three LIWC categories alarms earlier than either (median 10.3 posts) at PHQ's precision; this comparison was not pre-specified.
+Among the informative groups, LIWC and PHQ have the same median delay (14 posts). LIWC flags slightly more depressed users within 10 posts (.31 against .28 of all depressed users) but is less precise than PHQ (.613 against .699). LSM counts is slowest (median 40 posts).
+PHQ with three LIWC categories alarms earlier than either (median 10.3 posts) at PHQ's precision; this comparison was not pre-specified.
 TF-IDF and the encoders alarm earliest (median 5.7 to 9.5 posts).
-Among the pre-specified tests of the median delay, TF-IDF alarms earlier than the adapter, the frozen encoder, PHQ and the 74-feature set (by 3.8, 2.7, 8.3 and 10.7 posts; Holm $p=.002$), LSM counts later than PHQ (26 posts; $p=.004$), and PHQ and LIWC do not differ (Holm $p=1$).
-Delays are medians over different sets of detected users, so these differences mix speed with who is detected.
+In the pre-specified tests of the median delay, TF-IDF alarms earlier than the adapter, the frozen encoder, PHQ and the 74-feature set (by 3.8, 2.7, 8.3 and 10.7 posts; Holm $p=.002$), LSM counts alarms later than PHQ (26 posts; $p=.004$), and PHQ and LIWC do not differ (Holm $p=1$).
+Delays are medians over different sets of detected users, so a difference mixes speed with who is detected.
 After 500 posts the false-alarm rate on control users is under 6\% for PHQ and LIWC, about 11\% for behaviour and LSM alignment, and 68\% for the context-only rule (Figure~\ref{fig:curves}, right).
 
 \subsection{Beyond PHQ, and encoders (RQ3)}
@@ -219,15 +230,16 @@ After 500 posts the false-alarm rate on control users is under 6\% for PHQ and L
 \label{tab:key}
 \end{table}
 
-Of the combinations built on PHQ, only the 74-feature set (PHQ, three LIWC categories, LSM alignment) was tested against PHQ alone: it does not change ROC-AUC or PR-AUC significantly ($\Delta$ROC $+.001$, $\Delta$PR $+.010$, Holm $p=1$), and it does not differ from PHQ with three LIWC categories ($\Delta$PR $+.004$; Tables~\ref{tab:results} and~\ref{tab:key}).
-A variant with four count-based LSM scores instead of the alignment features has the highest PR-AUC among the hand-crafted sets (.777 against .742 for PHQ), but it was not tested against PHQ, so we make no claim about it.
+Among the combinations built on PHQ, only the 74-feature set (PHQ, three LIWC categories, LSM alignment) was tested against PHQ alone. It does not change ROC-AUC or PR-AUC significantly ($\Delta$ROC $+.001$, $\Delta$PR $+.010$, Holm $p=1$), and it does not differ from PHQ with three LIWC categories ($\Delta$PR $+.004$; Tables~\ref{tab:results} and~\ref{tab:key}).
+A variant with four count-based LSM scores instead of the alignment features has the highest PR-AUC among the hand-crafted sets (.777 against .742 for PHQ). We did not test it against PHQ and make no claim about it.
 It is slightly better than the alignment variant in ROC-AUC (Holm $p=.042$, not significant under Nadeau--Bengio).
 The adapter-tuned MentalRoBERTa is best overall (ROC-AUC .963, PR-AUC .792, F1 .788).
-It is better than TF-IDF ($\Delta$ROC $+.049$, $\Delta$PR $+.111$, $\Delta$F1 $+.073$; Holm $p\le.004$) and, more narrowly, than frozen embeddings ($+.024$, $+.065$, $+.059$; $p=.004$, $.045$, $.018$; the PR-AUC difference has Nadeau--Bengio $p=.057$).
+It beats TF-IDF ($\Delta$ROC $+.049$, $\Delta$PR $+.111$, $\Delta$F1 $+.073$; Holm $p\le.004$) and, by less, frozen embeddings ($+.024$, $+.065$, $+.059$; $p=.004$, $.045$, $.018$; the PR-AUC difference has Nadeau--Bengio $p=.057$).
 Against the 74-feature hand-crafted set the difference is borderline: $\Delta$ROC $+.010$, $\Delta$PR $+.039$, $\Delta$F1 $+.065$, with unadjusted bootstrap $p=.032$, $.135$, $.011$ and Holm $p=.19$, $.81$, $.088$.
-This does not establish equivalence: an F1 gap of .065 may matter in practice.
+This does not show that the two are equal: an F1 gap of .065 may matter in practice.
 TF-IDF ranks users worse (ROC-AUC .914) but has the highest AUC@10 (.902) and the shortest delay.
-The self-report rule reaches F1 .783, close to the adapter-tuned model (.788), but alarms much later (median 55 posts against 9.5): within the observed histories the learned models mainly gain earliness, although the detected users differ, so this does not show that they alarm before each user's first disclosure.
+The self-report rule reaches F1 .783, close to the adapter-tuned model (.788), but alarms much later (median 55 posts against 9.5).
+Within the observed histories the learned models therefore mainly gain earliness. The detected users differ, though, so this does not show that they alarm before each user's first disclosure.
 
 \subsection{Errors by feature group (RQ4)}
 
@@ -246,28 +258,28 @@ The self-report rule reaches F1 .783, close to the adapter-tuned model (.788), b
 \end{table*}
 
 The groups err on different users (Figure~\ref{fig:errors}).
-The false-negative sets overlap strongly between PHQ and PHQ with LIWC (Jaccard .89, the combination mostly inherits PHQ's misses), moderately between PHQ and LIWC (.56), and little between PHQ and LSM alignment (.27) or the adapter-tuned model (.36); false-positive sets overlap much less (.07 to .26 among the five single groups, .37 between the two LSM variants).
+The false-negative sets overlap strongly between PHQ and PHQ with LIWC (Jaccard .89; the combination mostly inherits PHQ's misses), moderately between PHQ and LIWC (.56), and little between PHQ and LSM alignment (.27) or the adapter-tuned model (.36). False-positive sets overlap much less (.07 to .26 among the five single groups, .37 between the two LSM variants).
 
 \paragraph{False negatives.}
-Users missed by the stronger groups have long histories with sparse evidence: the median is 622 posts for PHQ and LIWC (854 for the adapter), and only 5\% of their posts contain mental-health terms (adapter: 2.8\% against 15.5\% for its true positives, unadjusted $p<.001$).
-The history length itself does not differ significantly between the adapter's false negatives and true positives (854 against 464 posts, $p=.236$), so this is an evidence-density pattern, not a demonstrated effect of length.
-In a blind reading by one author (Appendix~\ref{app:errors}), 18 of the 20 users missed by the adapter-tuned model (all 13 additional misses of the 74-feature set) wrote a first-person statement of a diagnosis or of ongoing depression.
-Yet 15 of the 20 never reach the threshold, and the other five do not stay above it for $k$ consecutive posts.
-When a missed user's post matches a broadened self-report pattern, that post ranks in the top 3\% of the user's posts by adapter score (median percentile .97, as for true positives, .95), but the sequence probability rises only from 0.52 to 0.60 of the threshold, and reaches the threshold within 20 posts in 20\% of the cases (true positives: 96\%, mostly already above it before the post).
-This suggests that the sequence model does not retain such isolated evidence (we did not test alternative pooling).
+Users missed by the stronger groups have long histories with sparse evidence. The median is 622 posts for PHQ and LIWC (854 for the adapter), and only 5\% of their posts contain mental-health terms (adapter: 2.8\% against 15.5\% for its true positives, unadjusted $p<.001$).
+History length alone does not differ significantly between the adapter's false negatives and true positives (854 against 464 posts, $p=.236$), so this is a pattern of thin evidence, not a shown effect of length.
+In a blind reading by one author (Appendix~\ref{app:errors}), 18 of the 20 users missed by the adapter-tuned model, and all 13 additional misses of the 74-feature set, wrote a first-person statement of a diagnosis or of ongoing depression.
+Still, 15 of the 20 never reach the threshold, and the other five do not stay above it for $k$ posts in a row.
+When a missed user's post matches a broadened self-report pattern, that post ranks in the top 3\% of the user's posts by adapter score (median percentile .97; true positives .95). But the sequence probability rises only from 0.52 to 0.60 of the threshold, and within 20 posts it reaches the threshold in 20\% of the cases (true positives: 96\%, mostly already above it before the post).
+This suggests that the sequence model does not keep such isolated evidence. We did not test other pooling methods.
 Weaker groups also miss users with shorter histories (304 posts for LSM alignment, 336 for behaviour).
 
 \paragraph{False positives.}
 Semantic groups flag control users who write about depression: 23\%, 20\% and 18\% of the false positives of PHQ, LIWC and LSM match the self-report pattern, against 3.4\% of all control users (adapter: 38\%).
-In a blind reading, 10 of the 21 false positives of the adapter-tuned model and 10 of the 34 of the 74-feature set describe their own depression; the others write about another condition, a chronic illness, everyday distress, or support others in mental-health communities (Appendix~\ref{app:errors}).
+In a blind reading, 10 of the 21 false positives of the adapter-tuned model and 10 of the 34 of the 74-feature set describe their own depression. The others write about another condition, a chronic illness or everyday distress, or support others in mental-health communities (Appendix~\ref{app:errors}).
 Behaviour flags heavy posters (median 660 posts against 182 for its true negatives; 7\% self-reports).
-The alarm is not raised on the user's most depressive-looking post: for 4 of the 20 false positives of the adapter-tuned model that alarm in the first repeat, the alarm post is among the user's top 10\% by adapter score, and it reflects the accumulated history.
+The alarm does not fire on the user's most depressive-looking post: for 4 of the 20 false positives of the adapter-tuned model that alarm in the first repeat, the alarm post is among the user's top 10\% by adapter score. The alarm reflects the accumulated history.
 
 \paragraph{History length.}
-Table~\ref{tab:length} splits the users by the number of posts.
-The recall of the systems that score post text falls as histories grow (TF-IDF .87, .76, .57; frozen encoder .91, .80, .67; adapter .87, .84, .76), which is consistent with evidence dilution, whereas PHQ and LIWC are weak on short histories (.61 below 100 posts, against .87 to .91 for the text systems) and best at 100--499 posts (.88 and .76).
-Features that accumulate over the history thus need a minimum of posts, and text systems lose evidence in long ones.
-With 23, 25 and 54 depressed users per bin these values are indicative.
+Table~\ref{tab:length} splits the users by number of posts.
+Recall falls as histories grow for the systems that score post text (TF-IDF .87, .76, .57; frozen encoder .91, .80, .67; adapter .87, .84, .76), which fits evidence being diluted. PHQ and LIWC are weak on short histories (.61 below 100 posts, against .87 to .91 for the text systems) and best at 100--499 posts (.88 and .76).
+Features that build up over a history therefore need a minimum number of posts, and the text systems lose evidence in long histories.
+With 23, 25 and 54 depressed users per bin, these values are only indicative.
 
 \begin{table}[t]
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
@@ -277,50 +289,55 @@ With 23, 25 and 54 depressed users per bin these values are indicative.
 \end{table}
 
 \paragraph{Self-reports.}
-Depressed users without a self-report phrase are harder for every configuration (19 users, so values are indicative): recall falls from .81 to .53 for PHQ, from .86 to .58 for the adapter-tuned model, and more for LIWC (.78 to .32) and behaviour (.59 to .32).
+Depressed users without a self-report phrase are harder for every configuration (19 users, so values are indicative): recall drops from .81 to .53 for PHQ, from .86 to .58 for the adapter-tuned model, and by more for LIWC (.78 to .32) and behaviour (.59 to .32).
 
 \section{Discussion}
 
 Standalone, incremental and early signal lead to different conclusions.
-Style matching improves over the control but not demonstrably over PHQ with LIWC; PHQ leads the single groups in full-history ranking, whereas TF-IDF has the highest AUC@10 among the references; a ranking winner need not be an early-alarm winner.
+Style matching improves over the control but not demonstrably over PHQ with LIWC. PHQ leads the single groups in full-history ranking, while TF-IDF has the highest AUC@10 among the references, so the best ranker is not always the earliest alarm.
 PHQ similarity is the strongest and among the earliest signals, and the 74-feature combination we tested adds no significant gain to it.
-This is consistent with its construction: it scores each post against symptom statements and therefore responds to symptom-like content from the first post on.
-LIWC categories give a coarser lexical version of this signal.
-Style matching and parent similarity are properties of an exchange, are undefined for submissions and for comments without a parent, and need several posts; they also add little to PHQ.
-Behaviour and context mostly reflect how much a user writes; a control for this is necessary, since position and volume alone give ROC-AUC .662.
+This fits how it is built: it scores every post against symptom statements, so it responds to symptom-like content from the first post on.
+LIWC categories give a coarser, word-list version of the same signal.
+Style matching and parent similarity describe an exchange. They are undefined for submissions and for comments without a parent, they need several posts, and they add little to PHQ.
+The split of the LSM scores (Appendix~\ref{app:lsm}) shows that what they do carry comes from content and emotion categories, not from function words, which are the core of language style matching.
+Behaviour and context mostly reflect how much a user writes. A control for this is necessary, because the position and number of posts alone give ROC-AUC .662.
 
-That a control for position and volume is needed echoes the concern that confounding factors can lead to an overestimate of performance on social-media mental-health data \citep{harrigian-etal-2020-models}; here the control is cheap, since the three context features are available in every setting.
-The two families depend differently on the history length (Table~\ref{tab:length}), but a simple concatenation of the adapter logit and the 74 hand-crafted features did not improve on the adapter alone ($\Delta$PR $-.020$, Holm $p=1$; Appendix~\ref{app:pairs}).
-For early detection systems, the error analysis suggests two directions that we did not test: aggregation that keeps the strongest evidence instead of an average-like summary (misses are users with a few strong posts in long histories), and a distinction between writing about depression and having it (many false positives come from mental-health communities).
-Because labels are derived from self-reported diagnoses, the results describe the detection of users who have disclosed a diagnosis; a rule that only looks for the disclosure reaches an F1 close to the best model and differs mainly in delay, so absolute F1 values should be read with the labelling in mind.
+This echoes the worry that confounding factors can inflate performance on social-media mental-health data \citep{harrigian-etal-2020-models}. Here the control is cheap, because the three context features exist in every setting.
+The two families of systems depend differently on history length (Table~\ref{tab:length}), but concatenating the adapter logit with the 74 hand-crafted features did not improve on the adapter alone ($\Delta$PR $-.020$, Holm $p=1$; Appendix~\ref{app:pairs}).
+The error analysis points to two ideas that we did not test. One is pooling that keeps the strongest evidence instead of an average-like summary, since misses are users with a few strong posts in long histories. The other is a way to tell writing about depression from having it, since many false positives come from mental-health communities.
+Because the labels come from self-reported diagnoses, our results describe the detection of users who have disclosed a diagnosis. A rule that only looks for the disclosure reaches an F1 close to the best model and differs mainly in delay, so absolute F1 values should be read with the labelling in mind.
 
 \section{Conclusion}
 
-In a repeated cross-validation over 891 Reddit users, PHQ-9 item similarity is the strongest single feature group, a 74-feature combination built on it adds no significant gain, post position and volume are a necessary control, text-based groups detect from the first post whereas style matching needs several, and an adapter-tuned encoder is best but not significantly better than hand-crafted features after correction.
-Groups fail on different users, but distinct errors do not guarantee useful fusion: adding the hand-crafted features does not improve the adapter.
-Misses are associated with sparse mental-health evidence in long histories (recall of the text systems falls as histories grow), and false alarms with topic; both are descriptive.
-The results support feature analysis, not a claim of state-of-the-art detection, and they concern users who disclosed a diagnosis.
+In a repeated cross-validation over 891 Reddit users, PHQ-9 item similarity is the strongest single feature group, and the 74-feature combination built on it adds no significant gain.
+The position and number of posts are a necessary control.
+Text-based groups detect from the first post, while style matching needs several, and its signal comes mostly from content and emotion categories, not function words.
+An adapter-tuned encoder is best but, after correction, not significantly better than hand-crafted features.
+The groups fail on different users, but different errors do not guarantee a useful combination: adding the hand-crafted features does not improve the adapter.
+Misses go with sparse mental-health evidence in long histories (recall of the text systems falls as histories grow), and false alarms go with topic. Both findings are descriptive.
+The results support an analysis of features, not a claim of state-of-the-art detection, and they concern users who disclosed a diagnosis.
 
 \section*{Limitations}
 
 The collection has 102 depressed users from one platform, so intervals are wide (about $\pm0.07$ in PR-AUC), non-significant differences are not evidence of equality, and the findings may not transfer to other data.
-Labels come from self-reported diagnoses; control users are not verified as non-depressed, and some describe their own depression.
-We use one sequence-model seed and one adapter run per outer fold; hyper-parameters and the feature groups were chosen earlier on users who are part of the cross-validation, which favours those choices.
+Labels come from self-reported diagnoses. Control users are not verified as non-depressed, and some describe their own depression.
+We use one sequence-model seed and one adapter run per outer fold. Hyper-parameters and feature groups were chosen earlier on users who are part of the cross-validation, which favours those choices.
 The alarm rule is chosen on single-model out-of-fold probabilities but applied to averaged models, which may shift threshold-based metrics slightly.
-A relative-entropy feature is not evaluated because it needs nested refitting.
-The error categories come from one author reading a selection of at most about 15 posts per user (no second annotator, no agreement), and the keyword patterns are not validated.
+We do not evaluate a relative-entropy feature because it needs nested refitting.
+The ten LSM scores are not all function-word scores, so they are LSM-style scores and not canonical LSM. The split in Appendix~\ref{app:lsm} was added after the main results and is exploratory.
+The error categories come from one author reading a selection of at most about 15 posts per user, with no second annotator and no agreement measure, and the keyword patterns are not validated.
 Delay differences are computed over different sets of detected users.
-Peak ranking rewards observation opportunity, and fixed-prefix AUC keeps the final score of shorter histories instead of using a common-length cohort.
+Ranking by the peak probability rewards the chance to observe more posts, and the fixed-prefix AUC keeps the last score of shorter histories instead of using a cohort of common length.
 Adapter logits are cross-fitted inside each outer training set and reused across the classifier's inner folds, so the inner procedure is not a fully nested end-to-end selection.
 PHQ extraction uses a 335M-parameter encoder, so a compact feature vector does not mean lower inference cost than MentalRoBERTa.
 We do not evaluate on the official eRisk test servers, which provide full conversational context.
 
 \section*{Ethical Considerations}
 
-The data were obtained under the eRisk 2025 user agreement; we quote no posts and report only aggregate statistics.
+The data were obtained under the eRisk 2025 user agreement. We quote no posts and report only aggregate statistics.
 Depression detection can harm users through false accusations, exposure and misuse for profiling.
-Our results are for research on evaluation; the systems must not be used to screen, label or monitor people, and they do not provide a diagnosis.
-Code will be released without data and without the LIWC dictionary, which is licensed separately.
+Our results are meant for research on evaluation. The systems must not be used to screen, label or monitor people, and they do not give a diagnosis.
+We will release the code without data and without the LIWC dictionary, which is licensed separately.
 
 \bibliography{refs}
 
@@ -382,6 +399,24 @@ We therefore describe these as suggestive.
 \caption{Pre-specified paired comparisons. Families: 1 references, 2 TF-IDF baseline, 3 feature groups and control. Differences are A $-$ B, mean over repeats. 74 feat.: PHQ + 3 LIWC + LSM alignment; 4 LSM: four count-LSM scores. Holm values of .004 and .002 are the smallest attainable with 2000 draws.}
 \label{tab:pairs}
 \end{table*}
+
+\section{LSM Score Split}
+\label{app:lsm}
+
+To see which LSM-style scores carry the signal, we ran three parts of the count-based LSM group alone: the function-word score, the four pronoun scores and the five content and emotion scores. We also ran the rate version of the function-word score.
+Each run uses the same three context features, model, splits and seeds as the main experiments.
+These runs were added after the main results. Each is compared with the context-only control, and the first three also with the full LSM group. These seven comparisons form one Holm family, and the smallest attainable adjusted value is .0035.
+Table~\ref{tab:lsm} shows the results.
+The function-word score alone does not beat the control in PR-AUC. The function-word and pronoun scores are significantly below all ten scores together (PR-AUC differences $-.214$ and $-.098$, Holm $p=.0035$).
+The content and emotion scores alone are within .013 ROC-AUC and .009 PR-AUC of all ten scores, which is not significant.
+The feature counts differ (7 to 73), and the scores also depend on what a user writes and replies to, so the table does not isolate style.
+
+\begin{table}[t]
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{\input{tab_lsm.tex}}
+\caption{LSM score split (exploratory). Last column: difference in PR-AUC to the context-only control, with the Holm-adjusted $p$ in parentheses (family of seven).}
+\label{tab:lsm}
+\end{table}
 
 \section{Self-Report Patterns}
 \label{app:sr}

@@ -145,11 +145,35 @@ def lengthtable():
     return "\n".join(rows)
 
 
-SPECS = {"tab_results": "lrccccc", "tab_early": "lccccc", "tab_errors": "lccccccccc", "tab_pairs": "llrcccrccrcc", "tab_key": "lccc", "tab_length": "lccc"}
+def lsmtable():
+    s = pd.read_csv(ROOT / "docs" / "figures" / "lsm_ablation.csv").set_index("config")
+    p = pd.read_csv(ROOT / "docs" / "figures" / "lsm_ablation_pairs.csv")
+    names = {"context_only": "Context only (control)", "only_LSM_function": "Function-word score (counts)",
+             "only_LSMX_function": "Function-word score (rates)", "only_LSM_pronoun": "Four pronoun scores",
+             "only_LSM_content": "Five content and emotion scores", "only_LSM": "All ten scores (counts)"}
+    order = ["context_only", "only_LSM_function", "only_LSMX_function", "only_LSM_pronoun", "only_LSM_content", "only_LSM"]
+    rows = [r"\toprule", r"Configuration & \#feat. & ROC-AUC & PR-AUC & F1 & $\Delta$PR vs control \\", r"\midrule"]
+    for c in order:
+        r = s.loc[c]
+        d = p[(p.A == c) & (p.B == "context_only")]
+        hp = d.p_pr_holm.iloc[0] if len(d) else None
+        ptxt = None if hp is None else (f"{hp:.4f}"[1:] if hp < 0.01 else pval(hp))
+        diff = f"{sd(d.d_pr.iloc[0])} ({ptxt})" if len(d) else "--"
+        rows.append(f"{names[c]} & {int(r.n_features)} & {_ci(r, 'roc')} & "
+                    f"{_ci(r, 'pr')} & {f3(r.f1)} & {diff} \\\\")
+    rows.append(r"\bottomrule")
+    return "\n".join(rows)
+
+
+def _ci(r, m):
+    return f"{f3(r[m])} [{f3(r[m + '_lo'])}, {f3(r[m + '_hi'])}]"
+
+
+SPECS = {"tab_results": "lrccccc", "tab_early": "lccccc", "tab_errors": "lccccccccc", "tab_pairs": "llrcccrccrcc", "tab_key": "lccc", "tab_length": "lccc", "tab_lsm": "lrcccc"}
 
 
 if __name__ == "__main__":
-    for name, text in (("tab_results", results()), ("tab_early", early()), ("tab_errors", errs()), ("tab_pairs", pairtable()), ("tab_key", keytable()), ("tab_length", lengthtable())):
+    for name, text in (("tab_results", results()), ("tab_early", early()), ("tab_errors", errs()), ("tab_pairs", pairtable()), ("tab_key", keytable()), ("tab_length", lengthtable()), ("tab_lsm", lsmtable())):
         body = "\\begin{tabular}{" + SPECS[name] + "}\n" + text + "\n\\end{tabular}\n"
         (HERE / f"{name}.tex").write_text(body, encoding="utf-8")
         print("wrote", name)

@@ -78,8 +78,8 @@ def main():
         pairs[f"p_{m}_holm"] = cs.holm(pairs[f"p_{m}"].to_numpy())
 
     out = P.root / "docs" / "figures"
-    summary.to_csv(out / "lsm_ablation.csv", index=False, float_format="%.4f")
-    pairs.to_csv(out / "lsm_ablation_pairs.csv", index=False, float_format="%.4f")
+    summary.to_csv(out / "lsm_ablation.csv", index=False, float_format="%.6f")
+    pairs.to_csv(out / "lsm_ablation_pairs.csv", index=False, float_format="%.6f")
     pd.set_option("display.width", 250, "display.max_columns", 30)
     show = summary[["config", "n_features"]].copy()
     for m in ("roc", "pr", "auc10", "f1", "median_delay"):

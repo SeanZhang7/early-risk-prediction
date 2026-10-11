@@ -17,7 +17,7 @@
 7. Why the performance is lower than in the old README
 8. Experiments and ablations
 9. Feature selection and recommended configuration
-10. Repeated cross-validation: MentalRoBERTa and bag-of-words baselines, significance tests, error analysis and feature groups
+10. Repeated cross-validation: MentalRoBERTa and bag-of-words baselines, significance tests, error analysis and feature groups (10.9: which LSM scores carry the signal)
 11. Limitations, risks and open work
 12. Reproduction and code layout
 13. Paper plan and outline
@@ -836,6 +836,32 @@ The sequence model re-encodes the whole history for every new post (no KV cache)
 **Summary.** PHQ is the strongest and, among the single groups, one of the earliest signals; LIWC is almost as early but noisier; the LSM groups are late and weak, which agrees with the absence of a gain beyond PHQ in Section 10.5; behaviour and context mainly reflect how much a user writes. Groups err on different users, but combining them (PHQ + 3 LIWC) mostly reproduces the errors of PHQ.
 
 **Caveats.** Every configuration contains the three context features, including `post_index`; the groups differ in size (9 to 73 features); RE is not included; 19 depressed users without a self-report phrase is a small subset; the error profiles use keyword patterns without manual reading; for AUC after n posts, users with fewer than n posts use their last probability, so the curves at large n mix users of different history lengths; the delay statistics are descriptive and untested.
+
+---
+
+### 10.9 Which LSM scores carry the signal (exploratory)
+
+**Why.** The ten "LSM" scores are not all function-word scores. `LSM_mean` is the mean over ten function-word categories (article, auxiliary verb, conjunction, adverb, personal and impersonal pronoun, preposition, negation, quantifier, verb), the basis of canonical language style matching. The four person scores (I, you, he/she, they) are pronoun scores. `social_mean`, `positive_mean`, `negative_mean`, `cognitive_process` and `perceptual_process` are content and emotion categories. We therefore call all ten *LSM-style* scores.
+
+**Setup.** Four new configurations (`feature_cols.py`, run with `cv_all.py`, analysed by `lsm_ablation.py`), each with the three context features and the same history features per score as `only_LSM`: `only_LSM_function` (10 features), `only_LSM_pronoun` (31), `only_LSM_content` (38) and `only_LSMX_function` (7; the rate version of the function-word score). Same splits, seeds and 2000 bootstrap draws as Section 10.5. Seven comparisons (each part against `context_only`, the three count-based parts against `only_LSM`) form one Holm family (smallest attainable adjusted p 0.0035); they were added after the main results and are exploratory. Output: `docs/figures/lsm_ablation.csv`, `lsm_ablation_pairs.csv`.
+
+| Configuration | features | ROC-AUC | PR-AUC | F1 | ΔPR vs control (Holm p) |
+|---|---|---|---|---|---|
+| `context_only` (control) | 3 | 0.662 [0.607, 0.718] | 0.333 [0.259, 0.419] | 0.236 | – |
+| function-word score, counts | 10 | 0.758 [0.710, 0.806] | 0.343 [0.280, 0.432] | 0.303 | +0.009 (1) |
+| function-word score, rates | 7 | 0.751 [0.705, 0.796] | 0.313 [0.255, 0.396] | 0.347 | −0.020 (1) |
+| four pronoun scores | 31 | 0.829 [0.783, 0.871] | 0.458 [0.385, 0.547] | 0.495 | +0.125 (0.072) |
+| five content and emotion scores | 38 | 0.862 [0.820, 0.898] | 0.547 [0.468, 0.635] | 0.551 | +0.214 (0.0035) |
+| all ten scores, counts (`only_LSM`) | 73 | 0.874 [0.837, 0.909] | 0.556 [0.476, 0.641] | 0.564 | – |
+
+*Table 10.9a. LSM score split (means over 3 repeats, 95 % bootstrap intervals).*
+
+**Findings.**
+- The function-word score alone is above the control in ROC-AUC (+0.097, Holm p 0.0035) but not in PR-AUC (+0.009, p 1); the rate version is similar. It is below all ten scores together (ΔPR −0.214, p 0.0035).
+- The five content and emotion scores are close to all ten scores (ΔROC −0.012, ΔPR −0.009; neither significant) and above the control in PR-AUC (+0.214, p 0.0035). The pronoun scores lie in between (ΔPR vs all ten −0.098, p 0.0035).
+- So the LSM groups work mostly through content and emotion categories, not function words.
+
+**Caveats.** Feature counts differ (7 to 73); the scores also depend on what a user writes and replies to, so this does not isolate style. Median delays in `lsm_ablation.csv` are over different sets of detected users (126 posts for the rate version, interval 31–200) and should not be compared.
 
 ---
 
