@@ -22,12 +22,12 @@ A Repeated Cross-Validation and Error Analysis on Reddit Users}
 \maketitle
 
 \begin{abstract}
-The collection we use has 102 depressed users among 891, so an 80/20 train/test split leaves only 21 depressed users for testing, and results on one such split are unstable.
-We ask what each group of linguistic features adds, how early it helps, and which users it misses or wrongly flags.
-We compare feature groups (PHQ-9 item similarity, LIWC categories, style matching with the parent text, parent-text similarity, posting behaviour) inside one shared causal Transformer.
-We use 5$\times$3 repeated cross-validation over 891 Reddit users (102 labelled depressed), choose the alarm rule on training users only, and test differences with Holm-corrected paired tests.
+Early depression detection reads a user's social media posts in order and raises an alarm once there is enough evidence.
+Linguistic signals such as similarity to questionnaire symptoms, LIWC categories and language style matching have a psychological motivation, but what each contributes to this task is hard to measure: depressed users are rare, they post more than control users, and their labels come from self-reported diagnoses.
+We compare five feature groups (PHQ-9 item similarity, LIWC categories, style matching with the parent text, parent-text similarity, posting behaviour) inside one shared causal Transformer, against a control that knows only the position and number of a user's posts.
+We use 5$\times$3 repeated cross-validation over 891 Reddit users from eRisk 2025 (102 labelled depressed), choose the alarm rule on training users only, and test differences with Holm-corrected paired tests.
 PHQ-9 similarity is the strongest single group (ROC-AUC 0.952, PR-AUC 0.742). It is clearly better than both style-matching variants and somewhat better than LIWC, and a 74-feature combination built on it is not significantly better.
-A control that knows only the position and number of a user's posts already reaches ROC-AUC 0.662.
+A control that knows only the position and number of posts already reaches ROC-AUC 0.662.
 Splitting the style-matching scores shows that the function-word score, which is closest to the original language style matching, adds little beyond this control. Most of the signal comes from content and emotion categories.
 Text-based groups rank users after one post, while style matching needs several.
 An adapter-tuned MentalRoBERTa scores best (ROC-AUC 0.963) and beats TF-IDF and, by a smaller margin, frozen embeddings, but it is not significantly better than the 74-feature set after correction.
@@ -38,13 +38,12 @@ Labels come from self-reported diagnoses, so ``early'' means after fewer posts, 
 \section{Introduction}
 
 An early risk detection system reads a user's posts in order and raises an alarm as soon as it has seen enough evidence of a condition.
-The eRisk lab has run such tasks on Reddit users since 2017 \citep{losada2017erisk,losada2018overview}. Its 2025 edition added a task with conversational context \citep{parapar2025overview}.
-Systems range from classifiers over hand-crafted linguistic features \citep{trotzek2020utilizing} to fine-tuned Transformers.
-An 80/20 train/test split of a collection like ours leaves few depressed users for testing (21 in our data). On such a split our 74-feature set reached PR-AUC .820, against .753 when every user is held out once in repeated cross-validation (Appendix~\ref{app:impl}); even over all 891 users the 95\% interval of PR-AUC is about $\pm0.07$.
-A difference of a few points between two feature groups is therefore within the noise of a single split.
+The eRisk lab has run such tasks on Reddit users since 2017 \citep{losada2017erisk,losada2018overview}, and its 2025 edition added conversational context \citep{parapar2025overview}.
+Systems draw on hand-crafted linguistic features \citep{trotzek2020utilizing}, on signals with a psychological motivation such as LIWC categories \citep{decho2013predicting} and similarity to prototypical symptom statements \citep{varadarajan2024archetypes,lahnala2025unifying}, and on encoders pre-trained on mental-health text \citep{ji-etal-2022-mentalbert}.
+This paper asks which of these signals actually help, how early, and on which users they fail.
 
-Three properties of the data make this harder.
-First, depressed users are rare: our collection has 102 among 891.
+Three properties of the data make the question hard.
+First, depressed users are rare: our collection has 102 among 891, so an 80/20 train/test split leaves 21 for testing. On such a split our 74-feature set reached PR-AUC .820, against .753 when every user is held out once in repeated cross-validation (Appendix~\ref{app:impl}), and even over all users the 95\% interval of PR-AUC is about $\pm0.07$. A difference of a few points between two feature groups is within this noise.
 Second, depressed users write much more. The median depressed user has 525 posts, the median control user 216.
 The position and number of posts are therefore informative on their own, so a claim about a linguistic feature needs a control that knows only these two things.
 Third, the labels come from self-reported diagnoses, so some errors may be label problems, and the users a feature misses or wrongly flags show what it measures.
@@ -58,9 +57,9 @@ We ask four questions.
 \textbf{RQ4:} which users does each group get wrong, and why?
 The paper makes three contributions:
 \begin{itemize}\itemsep0pt
-\item an evaluation protocol without leakage across folds: repeated cross-validation over all labelled users, an alarm rule chosen only on out-of-fold predictions of the training users, and pre-specified families of paired tests with Holm correction;
-\item a comparison of single feature groups and their combinations against a position-and-number control, in ranking quality, earliness (AUC after $n$ posts, alarm delay) and decision quality, with frozen and adapter-tuned MentalRoBERTa and a TF-IDF classifier as references;
-\item an error analysis by feature group: which depressed users are missed, which control users are flagged, by which groups, and how this depends on history length and on explicit self-reports.
+\item an evaluation protocol without leakage across folds: repeated cross-validation over all labelled users, an alarm rule chosen on out-of-fold predictions of training users, and pre-specified paired tests with Holm correction;
+\item a comparison of single feature groups and their combinations against a position-and-number control, in ranking, earliness and decision quality, with MentalRoBERTa (frozen and adapter-tuned) and TF-IDF as references;
+\item an error analysis by feature group: who is missed or wrongly flagged, by which groups, and how this depends on history length and explicit self-reports.
 \end{itemize}
 
 \section{Related Work}
