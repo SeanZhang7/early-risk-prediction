@@ -22,7 +22,8 @@ A Repeated Cross-Validation and Error Analysis on Reddit Users}
 \maketitle
 
 \begin{abstract}
-Early depression detection systems are usually compared on one train/test split with only a few depressed users. It is therefore unclear what each linguistic feature adds, how early it helps, and which users it fails on.
+The collection we use has 102 depressed users among 891, so an 80/20 train/test split leaves only 21 depressed users for testing, and results on one such split are unstable.
+We ask what each group of linguistic features adds, how early it helps, and which users it misses or wrongly flags.
 We compare feature groups (PHQ-9 item similarity, LIWC categories, style matching with the parent text, parent-text similarity, posting behaviour) inside one shared causal Transformer.
 We use 5$\times$3 repeated cross-validation over 891 Reddit users (102 labelled depressed), choose the alarm rule on training users only, and test differences with Holm-corrected paired tests.
 PHQ-9 similarity is the strongest single group (ROC-AUC 0.952, PR-AUC 0.742). It is clearly better than both style-matching variants and somewhat better than LIWC, and a 74-feature combination built on it is not significantly better.
@@ -38,8 +39,10 @@ Labels come from self-reported diagnoses, so ``early'' means after fewer posts, 
 
 An early risk detection system reads a user's posts in order and raises an alarm as soon as it has seen enough evidence of a condition.
 The eRisk lab has run such tasks on Reddit users since 2017 \citep{losada2017erisk,losada2018overview}. Its 2025 edition added a task with conversational context \citep{parapar2025overview}.
-Systems range from classifiers over hand-crafted linguistic features \citep{trotzek2020utilizing} to fine-tuned Transformers. Most are compared on a single train/test split with a few dozen depressed users.
-On such a split, a difference of a few F1 points cannot be resolved, and it is rarely clear which linguistic signals a system really relies on.
+Systems range from classifiers over hand-crafted linguistic features \citep{trotzek2020utilizing} to fine-tuned Transformers.
+When such systems are compared on one train/test split of a collection like ours, the test set holds few depressed users: an 80/20 split of our data leaves 21.
+On such a split our 74-feature set reached PR-AUC .820, against .753 when every user is held out once in repeated cross-validation (Appendix~\ref{app:impl}), and even with all 891 users the 95\% interval of PR-AUC is about $\pm0.07$.
+A difference of a few points between two feature groups is therefore within the noise of a single split, which is why we use repeated cross-validation and paired tests.
 
 Three properties of the data make this harder.
 First, depressed users are rare: our collection has 102 among 891.
@@ -74,7 +77,7 @@ We use signals that have a psychological motivation. The first is similarity to 
 MentalRoBERTa is a RoBERTa model \citep{liu2019roberta} further pre-trained on mental-health posts \citep{ji-etal-2022-mentalbert}. We use it, with and without parameter-efficient adapters \citep{houlsby2019parameter,pfeiffer-etal-2020-adapterhub,poth-etal-2023-adapters}, as a reference.
 
 \paragraph{Validity of evaluation.}
-Proxy labels have limited external validity \citep{ernala2019methodological,harrigian-etal-2020-models}, the available datasets differ in quality \citep{harrigian-etal-2021-state}, and studies rarely check their own methods \citep{chancellor2020methods}.
+Proxy labels have limited external validity \citep{ernala2019methodological,harrigian-etal-2020-models}, the available datasets differ in quality \citep{harrigian-etal-2021-state}, and a critical review of this literature found gaps in how studies validate and report their methods \citep{chancellor2020methods}.
 On the statistical side, small samples give large error bars \citep{varoquaux2018cross}, paired tests need care when training sets overlap \citep{dietterich1998approximate,nadeau2003inference,demsar2006statistical}, and choosing a configuration on the evaluation data biases the estimate \citep{cawley2010overfitting}.
 We follow these recommendations: repeated cross-validation, an alarm rule that never uses held-out users, and paired tests with a multiplicity correction.
 
