@@ -40,15 +40,14 @@ Labels come from self-reported diagnoses, so ``early'' means after fewer posts, 
 An early risk detection system reads a user's posts in order and raises an alarm as soon as it has seen enough evidence of a condition.
 The eRisk lab has run such tasks on Reddit users since 2017 \citep{losada2017erisk,losada2018overview}. Its 2025 edition added a task with conversational context \citep{parapar2025overview}.
 Systems range from classifiers over hand-crafted linguistic features \citep{trotzek2020utilizing} to fine-tuned Transformers.
-When such systems are compared on one train/test split of a collection like ours, the test set holds few depressed users: an 80/20 split of our data leaves 21.
-On such a split our 74-feature set reached PR-AUC .820, against .753 when every user is held out once in repeated cross-validation (Appendix~\ref{app:impl}), and even with all 891 users the 95\% interval of PR-AUC is about $\pm0.07$.
-A difference of a few points between two feature groups is therefore within the noise of a single split, which is why we use repeated cross-validation and paired tests.
+An 80/20 train/test split of a collection like ours leaves few depressed users for testing (21 in our data). On such a split our 74-feature set reached PR-AUC .820, against .753 when every user is held out once in repeated cross-validation (Appendix~\ref{app:impl}); even over all 891 users the 95\% interval of PR-AUC is about $\pm0.07$.
+A difference of a few points between two feature groups is therefore within the noise of a single split.
 
 Three properties of the data make this harder.
 First, depressed users are rare: our collection has 102 among 891.
 Second, depressed users write much more. The median depressed user has 525 posts, the median control user 216.
 The position and number of posts are therefore informative on their own, so a claim about a linguistic feature needs a control that knows only these two things.
-Third, the labels come from self-reported diagnoses. Some errors may therefore be label problems rather than model problems, and the users that a feature misses or wrongly flags tell us something about what the feature measures.
+Third, the labels come from self-reported diagnoses, so some errors may be label problems, and the users a feature misses or wrongly flags show what it measures.
 Below, \emph{depressed} and \emph{control} are the collection's labels, not clinical states \citep{chancellor2020methods}. The disclosure statements stay in the histories, so \emph{early} means after fewer posts, not before onset or before a user's first disclosure.
 
 We look at three kinds of signal, which can lead to different conclusions: \emph{standalone} (does a group beat the control for position and number of posts?), \emph{incremental} (does it add to a stronger group?) and \emph{early} (is it available after a few posts?).
@@ -270,20 +269,20 @@ History length alone does not differ significantly between the adapter's false n
 In a blind reading by one author (Appendix~\ref{app:errors}), 18 of the 20 users missed by the adapter-tuned model, and all 13 additional misses of the 74-feature set, wrote a first-person statement of a diagnosis or of ongoing depression.
 Still, 15 of the 20 never reach the threshold, and the other five do not stay above it for $k$ posts in a row.
 When a missed user's post matches a broadened self-report pattern, that post ranks in the top 3\% of the user's posts by adapter score (median percentile .97; true positives .95). But the sequence probability rises only from 0.52 to 0.60 of the threshold, and within 20 posts it reaches the threshold in 20\% of the cases (true positives: 96\%, mostly already above it before the post).
-This suggests that the sequence model does not keep such isolated evidence. We did not test other pooling methods.
+This suggests that the sequence model does not keep such isolated evidence; we did not test other pooling.
 Weaker groups also miss users with shorter histories (304 posts for LSM alignment, 336 for behaviour).
 
 \paragraph{False positives.}
 Semantic groups flag control users who write about depression: 23\%, 20\% and 18\% of the false positives of PHQ, LIWC and LSM match the self-report pattern, against 3.4\% of all control users (adapter: 38\%).
 In a blind reading, 10 of the 21 false positives of the adapter-tuned model and 10 of the 34 of the 74-feature set describe their own depression. The others write about another condition, a chronic illness or everyday distress, or support others in mental-health communities (Appendix~\ref{app:errors}).
 Behaviour flags heavy posters (median 660 posts against 182 for its true negatives; 7\% self-reports).
-The alarm does not fire on the user's most depressive-looking post: for 4 of the 20 false positives of the adapter-tuned model that alarm in the first repeat, the alarm post is among the user's top 10\% by adapter score. The alarm reflects the accumulated history.
+Only for 4 of the 20 adapter false positives that alarm in the first repeat is the alarm post among the user's top 10\% by adapter score; the alarm reflects the accumulated history.
 
 \paragraph{History length.}
 Table~\ref{tab:length} splits the users by number of posts.
 Recall falls as histories grow for the systems that score post text (TF-IDF .87, .76, .57; frozen encoder .91, .80, .67; adapter .87, .84, .76), which fits evidence being diluted. PHQ and LIWC are weak on short histories (.61 below 100 posts, against .87 to .91 for the text systems) and best at 100--499 posts (.88 and .76).
 Features that build up over a history therefore need a minimum number of posts, and the text systems lose evidence in long histories.
-With 23, 25 and 54 depressed users per bin, these values are only indicative.
+With 23, 25 and 54 depressed users per bin, these values are indicative.
 
 \begin{table}[t]
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
@@ -304,15 +303,15 @@ Behaviour and context mostly reflect how much a user writes, and position and nu
 
 This echoes the worry that confounding factors can inflate performance on social-media mental-health data \citep{harrigian-etal-2020-models}; the control is cheap, because the three context features exist in every setting.
 The two families of systems depend differently on history length (Table~\ref{tab:length}), but concatenating the adapter logit with the 74 hand-crafted features did not improve on the adapter alone ($\Delta$PR $-.020$, Holm $p=1$; Appendix~\ref{app:pairs}).
-The error analysis points to two ideas that we did not test. One is pooling that keeps the strongest evidence instead of an average-like summary, since misses are users with a few strong posts in long histories. The other is a way to tell writing about depression from having it, since many false positives come from mental-health communities.
+The error analysis suggests two untested ideas: pooling that keeps the strongest evidence, since misses have a few strong posts in long histories, and separating writing about depression from having it, since many false positives come from mental-health communities.
 Because the labels come from self-reported diagnoses, our results describe the detection of users who have disclosed a diagnosis. A rule that only looks for the disclosure reaches an F1 close to the best model and differs mainly in delay, so absolute F1 values should be read with the labelling in mind.
 
 \section{Conclusion}
 
 In a repeated cross-validation over 891 Reddit users, PHQ-9 item similarity is the strongest single feature group, and the 74-feature combination built on it adds no significant gain. The position and number of posts are a necessary control.
 Text-based groups detect from the first post; style matching needs several posts, and its signal comes mostly from content and emotion categories.
-An adapter-tuned encoder is best but, after correction, not significantly better than hand-crafted features, and adding the hand-crafted features does not improve it.
-Misses go with sparse evidence in long histories and false alarms with topic; both findings are descriptive and concern users who disclosed a diagnosis.
+An adapter-tuned encoder is best but, after correction, not significantly better than hand-crafted features.
+Misses go with sparse evidence in long histories and false alarms with topic; both are descriptive.
 
 \section*{Limitations}
 
