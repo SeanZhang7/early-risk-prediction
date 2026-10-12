@@ -24,10 +24,10 @@ A Repeated Cross-Validation and Error Analysis on Reddit Users}
 \begin{abstract}
 Early depression detection reads a user's social media posts in order and raises an alarm once there is enough evidence.
 Linguistic signals such as similarity to questionnaire symptoms, LIWC categories and language style matching have a psychological motivation, but what each contributes to this task is hard to measure: depressed users are rare, they post more than control users, and their labels come from self-reported diagnoses.
-We compare five feature groups (PHQ-9 item similarity, LIWC categories, style matching with the parent text, parent-text similarity, posting behaviour) inside one shared causal Transformer, against a control that knows only the position and number of a user's posts.
+We compare five feature groups (PHQ-9 item similarity, LIWC categories, style matching with the parent text, parent-text similarity, posting behaviour) inside one shared causal Transformer. Each is compared with a text-free control that reads no words and sees only how far into a user's history each post is and whether it is a comment.
 We use 5$\times$3 repeated cross-validation over 891 Reddit users from eRisk 2025 (102 labelled depressed), choose the alarm rule on training users only, and test differences with Holm-corrected paired tests.
 PHQ-9 similarity is the strongest single group (ROC-AUC 0.952, PR-AUC 0.742). It is clearly better than both style-matching variants and somewhat better than LIWC, and a 74-feature combination built on it is not significantly better.
-A control that knows only the position and number of posts already reaches ROC-AUC 0.662.
+Because depressed users post more, this text-free control already reaches ROC-AUC 0.662.
 Splitting the style-matching scores shows that the function-word score, which is closest to the original language style matching, adds little beyond this control. Most of the signal comes from content and emotion categories.
 Text-based groups rank users after one post, while style matching needs several.
 An adapter-tuned MentalRoBERTa scores best (ROC-AUC 0.963) and beats TF-IDF and, by a smaller margin, frozen embeddings, but it is not significantly better than the 74-feature set after correction.
@@ -45,20 +45,20 @@ This paper asks which of these signals actually help, how early, and on which us
 Three properties of the data make the question hard.
 First, depressed users are rare: our collection has 102 among 891, so an 80/20 train/test split leaves 21 for testing. On such a split our 74-feature set reached PR-AUC .820, against .753 when every user is held out once in repeated cross-validation (Appendix~\ref{app:impl}), and even over all users the 95\% interval of PR-AUC is about $\pm0.07$. A difference of a few points between two feature groups is within this noise.
 Second, depressed users write much more. The median depressed user has 525 posts, the median control user 216.
-The position and number of posts are therefore informative on their own, so a claim about a linguistic feature needs a control that knows only these two things.
+A model can therefore score well just by noticing how far into a history it is, without reading any text, so a claim about a linguistic feature needs a control that reads no text.
 Third, the labels come from self-reported diagnoses, so some errors may be label problems, and the users a feature misses or wrongly flags show what it measures.
 Below, \emph{depressed} and \emph{control} are the collection's labels, not clinical states \citep{chancellor2020methods}. The disclosure statements stay in the histories, so \emph{early} means after fewer posts, not before onset or before a user's first disclosure.
 
-We look at three kinds of signal, which can lead to different conclusions: \emph{standalone} (does a group beat the control for position and number of posts?), \emph{incremental} (does it add to a stronger group?) and \emph{early} (is it available after a few posts?).
+We look at three kinds of signal, which can lead to different conclusions: \emph{standalone} (does a group beat the text-free control?), \emph{incremental} (does it add to a stronger group?) and \emph{early} (is it available after a few posts?).
 We ask four questions.
-\textbf{RQ1:} which feature groups carry signal beyond post position and number?
+\textbf{RQ1:} which feature groups carry signal beyond a model that reads no text?
 \textbf{RQ2:} how early does each group detect?
 \textbf{RQ3:} do features beyond PHQ-9 similarity, or a fine-tuned encoder, add anything?
 \textbf{RQ4:} which users does each group get wrong, and why?
 The paper makes three contributions:
 \begin{itemize}\itemsep0pt
 \item an evaluation protocol without leakage across folds: repeated cross-validation over all labelled users, an alarm rule chosen on out-of-fold predictions of training users, and pre-specified paired tests with Holm correction;
-\item a comparison of single feature groups and their combinations against a position-and-number control, in ranking, earliness and decision quality, with MentalRoBERTa (frozen and adapter-tuned) and TF-IDF as references;
+\item a comparison of single feature groups and their combinations against a text-free control, in ranking, earliness and decision quality, with MentalRoBERTa (frozen and adapter-tuned) and TF-IDF as references;
 \item an error analysis by feature group: who is missed or wrongly flagged, by which groups, and how this depends on history length and explicit self-reports.
 \end{itemize}
 
@@ -134,7 +134,7 @@ These are similarities inspired by symptoms, not PHQ answers and not validated e
 \textbf{Behaviour} (9): log word count, posting between 00:00 and 05:59 UTC, log time since the previous post.
 LSM, alignment and cosine similarity exist only for comments whose parent text is known (about 60\% of the rows).
 In every single-group run we add three \textbf{context} features: log post index, comment indicator and parent-known indicator. The feature counts above include them.
-\textbf{Context only} uses just these three and is our control for the position and number of posts.
+\textbf{Context only} uses just these three. It reads no text and is our text-free control.
 
 \paragraph{Style matching scores.}
 For a comment and its parent, the count-based score of a LIWC category $c$ with word counts $a_c,b_c$ is $1-|a_c-b_c|/(a_c+b_c+\epsilon)$. We average it over the categories of a group $G$.
@@ -189,7 +189,7 @@ For errors we use the decisions of the three repeats: a user is an error of a co
 Table~\ref{tab:results} ranks the groups: PHQ (ROC-AUC .952, PR-AUC .742) $>$ LIWC (.926, .660) $>$ LSM counts (.874, .556) $>$ LSM alignment (.851, .478) $>$ behaviour (.808, .375) $>$ cosine similarity (.727, .303).
 PHQ beats LIWC (ROC $+.027$, PR $+.082$; Holm $p=.004$ and $.024$), LSM counts and LSM alignment (PR $+.186$ and $+.264$; $p=.004$).
 Every group is above the context-only control in ROC-AUC (Holm $p\le.018$). In PR-AUC only PHQ, LIWC and the two LSM variants are ($p\le.042$); behaviour and cosine similarity are not ($p=.686$).
-The control matters: the position and number of posts alone give ROC-AUC .662 and PR-AUC .333, and its decision rule flags 583 of the 789 control users (precision .137).
+The control matters: without reading any text it reaches ROC-AUC .662 and PR-AUC .333, and its decision rule flags 583 of the 789 control users (precision .137).
 The ROC-AUC differences between PHQ and the other groups, and between each group and the control, also hold under the Nadeau--Bengio test. The PR-AUC and F1 differences between PHQ and LIWC are significant only under the bootstrap test, so we treat them as suggestive (Appendix~\ref{app:pairs}).
 
 \paragraph{Which LSM scores carry the signal?}
@@ -280,8 +280,7 @@ Only for 4 of the 20 adapter false positives that alarm in the first repeat is t
 \paragraph{History length.}
 Table~\ref{tab:length} splits the users by number of posts.
 Recall falls as histories grow for the systems that score post text (TF-IDF .87, .76, .57; frozen encoder .91, .80, .67; adapter .87, .84, .76), which fits evidence being diluted. PHQ and LIWC are weak on short histories (.61 below 100 posts, against .87 to .91 for the text systems) and best at 100--499 posts (.88 and .76).
-Features that build up over a history therefore need a minimum number of posts, and the text systems lose evidence in long histories.
-With 23, 25 and 54 depressed users per bin, these values are indicative.
+Features that build up over a history therefore need a minimum number of posts, and the text systems lose evidence in long histories (23, 25 and 54 depressed users per bin).
 
 \begin{table}[t]
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
@@ -291,23 +290,23 @@ With 23, 25 and 54 depressed users per bin, these values are indicative.
 \end{table}
 
 \paragraph{Self-reports.}
-Depressed users without a self-report phrase are harder for every configuration (19 users, so values are indicative): recall drops from .81 to .53 for PHQ, from .86 to .58 for the adapter-tuned model, and by more for LIWC (.78 to .32) and behaviour (.59 to .32).
+Depressed users without a self-report phrase are harder for every configuration (19 users; indicative): recall drops from .81 to .53 for PHQ, from .86 to .58 for the adapter-tuned model, and by more for LIWC (.78 to .32) and behaviour (.59 to .32).
 
 \section{Discussion}
 
 Standalone, incremental and early signal lead to different conclusions: PHQ leads the single groups in full-history ranking, while TF-IDF has the highest AUC@10, so the best ranker is not always the earliest alarm.
 PHQ similarity scores every post against symptom statements, so it responds to symptom-like content from the first post on; LIWC gives a coarser, word-list version of the same signal.
 Style matching and parent similarity describe an exchange. They are undefined for submissions and for comments without a parent, need several posts, and add little to PHQ; what they carry comes mostly from content and emotion categories, not from function words (Appendix~\ref{app:lsm}).
-Behaviour and context mostly reflect how much a user writes, and position and number of posts alone give ROC-AUC .662.
+Behaviour and context mostly reflect how much a user writes.
 
 This echoes the worry that confounding factors can inflate performance on social-media mental-health data \citep{harrigian-etal-2020-models}; the control is cheap, because the three context features exist in every setting.
 The two families of systems depend differently on history length (Table~\ref{tab:length}), but concatenating the adapter logit with the 74 hand-crafted features did not improve on the adapter alone ($\Delta$PR $-.020$, Holm $p=1$; Appendix~\ref{app:pairs}).
 The error analysis suggests two untested ideas: pooling that keeps the strongest evidence, since misses have a few strong posts in long histories, and separating writing about depression from having it, since many false positives come from mental-health communities.
-Because the labels come from self-reported diagnoses, our results describe the detection of users who have disclosed a diagnosis. A rule that only looks for the disclosure reaches an F1 close to the best model and differs mainly in delay, so absolute F1 values should be read with the labelling in mind.
+Because labels come from self-reported diagnoses, our results describe detecting users who disclosed a diagnosis; a rule that only looks for the disclosure nearly matches the best F1 and differs mainly in delay.
 
 \section{Conclusion}
 
-In a repeated cross-validation over 891 Reddit users, PHQ-9 item similarity is the strongest single feature group, and the 74-feature combination built on it adds no significant gain. The position and number of posts are a necessary control.
+In a repeated cross-validation over 891 Reddit users, PHQ-9 item similarity is the strongest single feature group, the 74-feature combination built on it adds no significant gain, and a control that reads no text already reaches ROC-AUC .662.
 Text-based groups detect from the first post; style matching needs several posts, and its signal comes mostly from content and emotion categories.
 An adapter-tuned encoder is best but, after correction, not significantly better than hand-crafted features.
 Misses go with sparse evidence in long histories and false alarms with topic; both are descriptive.
