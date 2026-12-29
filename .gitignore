@@ -21,7 +21,6 @@ __pycache__/
 *.pkl
 *.pickle
 *.csv
-!/docs/figures/*.csv
 /splits/
 
 # Backups and logs
@@ -46,17 +45,9 @@ __pycache__/
 
 # local experiments
 /data-processing-copy.ipynb
-/docs/SYSTEM_REPORT.md
-/docs/SYSTEM_REPORT_EN.html
 
-# LaTeX build files of the paper
-/paper/main.aux
-/paper/main.bbl
-/paper/main.blg
-/paper/main.out
-/paper/acl_latex.aux
-/paper/acl_latex.bbl
-/paper/acl_latex.blg
-/paper/acl_latex.out
-/paper/acl_latex.synctex.gz
-/paper/acl_latex.xdv
+# Local reports, experiment logs and manuscripts
+/docs/
+/Early-Risk-Prediction-Log/
+/paper/
+/paper_long/
