@@ -1,6 +1,6 @@
 """Checks for the repeated cross-validation helpers (cv_splits, cv_all, cv_tfidf, error_analysis, feature_group_analysis, cv_significance) on synthetic data.
 
-Run: conda run -n hongyi python tests/test_cv.py
+Run with python tests/test_cv.py in the project environment.
 """
 
 import os
@@ -14,7 +14,7 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "script"))
 
 import cv_all
 import cv_significance as cs

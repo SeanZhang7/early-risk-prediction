@@ -1,12 +1,12 @@
 """Checks for features_history.build_features. Run: python tests/test_features_history.py (or pytest)."""
 
-import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "script"))
 
 from feature_cols import (FEATURE_COLS_V2, FEATURE_COLS_V3, LSM_BASE_FEATURES, LSMX_COLS, OWN_LIWC_COLS,
                           PHQ_COLS)

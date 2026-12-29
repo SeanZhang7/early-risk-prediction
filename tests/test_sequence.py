@@ -1,6 +1,6 @@
 """Checks for seq_model, seq_eval and experiment on synthetic data (CPU, a few seconds).
 
-Run: conda run -n hongyi python tests/test_sequence.py
+Run with python tests/test_sequence.py in the project environment.
 """
 
 import json
@@ -14,7 +14,7 @@ import pandas as pd
 import torch
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "script"))
 
 import experiment as ex
 import seq_eval as se

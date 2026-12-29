@@ -1,6 +1,6 @@
 """Checks for the data-processing pipeline stages on synthetic threads (no models, no GPU).
 
-Run: conda run -n hongyi python tests/test_pipeline.py
+Run with python tests/test_pipeline.py in the project environment.
 """
 
 import ast
@@ -9,12 +9,13 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "script"))
 
 import data_prep as dp
 import post_features as pf
@@ -62,7 +63,8 @@ def make_paths():
     labels = write_threads(root / "Data" / "all_combined")
     (root / "Data" / "shuffled_ground_truth_labels.txt").write_text(
         "\n".join(f"{u} {v}" for u, v in labels.items()) + "\n")
-    P = Paths(root=root)
+    with patch.dict(os.environ, ERISK_THREADS_DIR="", ERISK_LABELS_FILE=""):
+        P = Paths(root=root)
     P.make_dirs()
     return P
 
@@ -194,11 +196,8 @@ def test_attach_ft_logit_matches_rows_by_row_id_and_rejects_gaps():
 
 
 def test_paths_honour_environment_overrides():
-    os.environ["ERISK_THREADS_DIR"] = "/somewhere/else"
-    try:
+    with patch.dict(os.environ, ERISK_THREADS_DIR="/somewhere/else"):
         assert Paths().threads_dir == Path("/somewhere/else")
-    finally:
-        del os.environ["ERISK_THREADS_DIR"]
 
 
 def test_notebook_has_no_machine_specific_paths_and_parses():

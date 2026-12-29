@@ -1,4 +1,4 @@
-"""Checks for post_features. Run: conda run -n hongyi python tests/test_post_features.py (or pytest)."""
+"""Checks for post_features. Run with python tests/test_post_features.py or pytest."""
 
 import os
 import sys
@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "script"))
 
 import data_prep as dp
 import post_features as pf

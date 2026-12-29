@@ -35,6 +35,8 @@ __pycache__/
 # LIWC scripts (liwc.py is a large dictionary-derived file)
 /liwc.py
 /liwc_script.py
+/script/liwc.py
+/script/liwc_script.py
 
 # Secrets
 .env
@@ -52,3 +54,9 @@ __pycache__/
 /paper/main.bbl
 /paper/main.blg
 /paper/main.out
+/paper/acl_latex.aux
+/paper/acl_latex.bbl
+/paper/acl_latex.blg
+/paper/acl_latex.out
+/paper/acl_latex.synctex.gz
+/paper/acl_latex.xdv

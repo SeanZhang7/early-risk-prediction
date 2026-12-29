@@ -1,121 +1,168 @@
-# Early depression detection from Reddit post sequences (eRisk 2025 Task 2)
+# Early depression detection from Reddit histories
 
-Offline pipeline and experiments for early depression detection on the eRisk 2025 Task 2 data. For every user the posts
-are read in time order and a probability of depression is produced after each post; an alarm is raised once the
-probability stays at or above a threshold `th` for `k` consecutive posts. The probabilities come from a small causal
-Transformer over per-post features (PHQ-9 item similarity, LIWC, LSM, relative entropy, running statistics), and the
-pipeline is compared with MentalRoBERTa (frozen and adapter fine-tuned) and a TF-IDF logistic-regression baseline.
+We study how early a classifier can identify users with self-reported depression labels in [eRisk 2025 Task 2](https://erisk.irlab.org/2025/index.html). After cleaning, the dataset contains **343,153 posts by 891 users**, including 102 labelled positive.
 
-**This is research code, not a diagnostic tool.** It must not be used to screen or label real people.
+For offline research only. Do not use these models for diagnosis or screening. Keep posts, user IDs, labels, predictions and annotations private.
 
-## Results in one table
+## Pipeline
 
-5×3 repeated stratified cross-validation over all 891 labelled users (102 depressed), mean over repeats with 95 %
-bootstrap intervals over users; the decision rule `(th, k)` is chosen on inner out-of-fold predictions only
-(full protocol in `docs/SYSTEM_REPORT_EN.md`, Section 10.5).
+1. The [preprocessing notebook](data-processing.ipynb) cleans posts, retrieves parent text for replies and sorts each user's history chronologically.
+2. The pipeline extracts [per-post features](script/post_features.py) and updates [history statistics](script/features_history.py) using only posts seen so far.
+3. A [causal Transformer](script/seq_model.py) scores each user after every post. An [alarm](script/seq_eval.py) fires after `k` consecutive scores at or above a threshold.
+4. We repeat [stratified five-fold cross-validation](script/cv_splits.py) three times, splitting by user with seed 2025. In each outer training set, we select the threshold and `k` that maximise latency-weighted F1 on out-of-fold predictions.
 
-| Configuration | ROC | PR | F1 | F_latency |
-|---|---|---|---|---|
-| `ft_logit` (adapter fine-tuned MentalRoBERTa) | 0.963 [0.947, 0.977] | 0.792 [0.732, 0.852] | 0.788 | 0.762 |
-| `lean_without_RE` | 0.958 | 0.777 | 0.751 | 0.713 |
-| `lean2_without_RE` | 0.953 | 0.753 | 0.723 | 0.680 |
-| `only_PHQ` | 0.952 | 0.742 | 0.718 | 0.681 |
-| `mental_emb` (frozen MentalRoBERTa) | 0.938 | 0.726 | 0.729 | 0.708 |
-| `tfidf_lr` (bag of words) | 0.914 | 0.680 | 0.715 | 0.702 |
+## Experiments
 
-What the evidence supports: adapter fine-tuning is significantly better than frozen embeddings and than TF-IDF;
-features beyond PHQ-9 similarity (LIWC, LSM alignment) show no demonstrable gain; the TF-IDF baseline ranks users worse
-but alarms as early as or earlier than the other methods. Intervals are wide (about ±0.07 PR) because there are only 102 positives.
+| Experiment | What is compared |
+|---|---|
+| Individual features | PHQ-9 similarity, LIWC word categories, language style matching (LSM), reply–parent cosine similarity and posting behaviour against a text-free baseline |
+| Combinations and ablations | LIWC and LSM added to PHQ, plus separate tests of function words, pronouns, and content and emotion words |
+| Reference systems | Frozen and adapter-tuned MentalRoBERTa, TF-IDF logistic regression and a rule that flags the first post matching a self-report pattern |
+| Early detection | ROC-AUC after a fixed number of posts, recall, false alarm rate, median delay among true positives and latency-weighted F1 |
+| Pre-disclosure evaluation | Full histories versus histories truncated just before the first match in both classes. Users without a match keep their full history. |
+| Error analysis | Overlap in missed users and false alarms, history length, mental health vocabulary and manual review |
 
-Error analysis (report Section 10.6): most missed depressed users do disclose their depression, but in a few posts within
-long histories of unrelated comments; about a third of the false alarms are control users who describe their own
-depression. A rule without any training that alarms at the first self-reported diagnosis reaches F1 0.783, close to the
-best model, but alarms much later (median 55 posts), so the learned models' advantage is mainly earliness.
-The hand-crafted `lean2` fails differently (Section 10.7): it misses users with an explicit disclosure but a short history and
-flags control users who write about health topics.
+## Reproduce the paper without training
 
-## Data
+Run commands from the repository root. The scripts generate assets for [paper/acl_latex.tex](paper/acl_latex.tex) and leave `paper_long/` unchanged.
 
-The data are **not** in this repository. Get the eRisk 2025 Task 2 collection from the organisers
-(<https://erisk.irlab.org/2025/index.html>) and follow its data-use agreement. Expected locations (override with
-environment variables, see `paths.py`):
+**Compile the paper** with Tectonic using the existing tables and figures. The first build may download TeX packages, including `enumitem`.
 
-- `Data/all_combined/` raw thread JSON files (`ERISK_THREADS_DIR`)
-- `Data/shuffled_ground_truth_labels.txt` user id → 0/1 (`ERISK_LABELS_FILE`)
+```bash
+(cd paper && tectonic -X compile --untrusted acl_latex.tex)
+```
 
-`splits/user_split.csv` is the fixed user-level train/test assignment (712 / 179 users) of the single-split experiments.
-It lists user ids with labels and is therefore not distributed; if it is missing, `data_prep.load_or_create_user_split`
-creates a new stratified split (seed 42), which differs from the one used in the report. The repeated cross-validation
-does not use this file (its folds are drawn over all users with seed 2025).
+**Rebuild Tables 2–11 and Figures 1–3** on CPU from saved summaries using Python 3.12. This overwrites generated assets in `paper/`. If your copy lacks any of the following inputs, the [full run](#running) generates them.
+
+- `models/v2/cv_all/{summary,pairs}.csv`
+- `docs/figures/{groups_*,lsm_ablation*,error_rule_baseline}.csv`
+- CSV files and `metadata.json` in `Results/v2/pre_disclosure/` and `Results/v2/additional_significance/`
+
+```bash
+python -m pip install numpy==2.3.3 pandas==2.3.3 matplotlib==3.10.7
+python script/paper/make_tables.py
+python script/paper/make_figures.py
+```
+
+Recompile after regeneration. Table 1 and the numerical results in the prose are written directly in LaTeX. Recomputing statistical tests requires held-out predictions.
 
 ## Setup
 
+The full run uses Python 3.12 and one BF16-capable CUDA GPU for adapter training. For CPU checks, skip the CUDA-specific PyTorch command.
+
 ```bash
-conda create -n hongyi python=3.12 && conda activate hongyi
-pip install -r requirements.txt          # install the CUDA build of torch that matches your driver
-git submodule update --init              # extremism/ : PHQ-9 item scoring
+conda create -n erisk python=3.12 -y
+conda activate erisk
+python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+python -m pip install -r requirements.txt
 ```
 
-- **PHQ-9 scoring** uses the `extremism` submodule (our fork, branch `my-changes`, which includes a fix to
-  `item-scoring/item_scoring.py`: `--scale` defaults to `['all']` when omitted).
-- **LIWC**: `liwc.py` and `liwc_script.py` are not tracked (dictionary-derived, licence restrictions). Put them in this
-  directory; `liwc_script.py` is called by `post_features.run_liwc`. NLTK data goes to `nltk_data/` (`NLTK_DATA`).
-- Two GPUs were used (RTX 4090); one is enough, the adapter fine-tuning needs about 3.4 GB.
+These checks use synthetic data or preview an experiment without training on study data.
+
+```bash
+python tests/test_pipeline.py
+python tests/test_cv.py
+python tests/test_pre_disclosure.py
+python script/shuffled_parent.py plan
+```
 
 ## Running
 
+### 1. Prepare the inputs
+
+Obtain the collection from the eRisk organisers under their data-use agreement. [Paths](script/paths.py) are relative to the repository root.
+
+| Input | Default location | Override |
+|---|---|---|
+| Thread JSON files | `Data/all_combined/*.json` | `ERISK_THREADS_DIR` |
+| User ID and 0/1 label, whitespace-separated, no header | `Data/shuffled_ground_truth_labels.txt` | `ERISK_LABELS_FILE` |
+
+- Supply the licensed LIWC files `script/liwc.py` and `script/liwc_script.py` separately.
+- Initialise the PHQ scorer with `git submodule update --init --recursive` in a Git checkout. Archives need `extremism/item-scoring/` and `extremism/data/scales/PHQ-9_archetype_scale.txt`.
+- Cache or allow downloads of `distilgpt2`, `all-MiniLM-L6-v2`, `mixedbread-ai/mxbai-embed-large-v1` and `mental/mental-roberta-base`.
+
 ```bash
-# 1) data and features: run data-processing.ipynb top to bottom -> Results/v2/, Features/v2/{train,test}_features.pkl
-
-# 2) frozen MentalRoBERTa embeddings (optional)
-python -u embed_posts.py train --device cuda:0 && python -u embed_posts.py test --device cuda:0
-
-# 2b) adapter fine-tuned MentalRoBERTa, cross-fitted over 3 user-level folds, then combined into the feature ft_logit
-for k in 0 1 2; do python -u finetune_mental.py fold --fold $k --device cuda:0; done
-python finetune_mental.py combine
-
-# 3) single split, 3 seeds (names are keys of feature_cols.EXPERIMENTS_V2; --parent-only for the parent-only subset)
-python -u run_experiments.py lean2 lean only_PHQ all --seeds 42 43 44 --device cuda:0
-
-# 4) repeated cross-validation, baseline and significance tests (results in models/v2/cv_all/)
-python -u cv_ft.py --repeat 0 --outer 0 --device cuda:0      # one job per (repeat 0..2, outer fold 0..4)
-python -u cv_all.py --repeats 3 --shard 0 1 --device cuda:0
-python -u cv_tfidf.py --repeats 3
-python -u cv_all.py --configs context_only only_SIM only_LSM only_OWN_LIWC only_BEHAVIOR only_LSMX_no_par --repeats 3 --shard 0 1 --device cuda:0  # single feature groups
-python cv_significance.py --repeats 3
-python feature_group_analysis.py                             # curves, delays, error profiles and recall by history length of the feature groups
-python error_analysis.py                                     # aggregates to docs/figures/, excerpts stay in Results/
-python error_analysis.py lean2_without_RE                    # same for another model (outputs get a suffix)
-
-# 5) figures and the PDF report
-python docs/make_figures.py && python docs/export_pdf.py
+python -m pip install jupyter==1.1.1 ipykernel==7.1.0
+python -m nltk.downloader -d nltk_data punkt_tab
+jupyter lab data-processing.ipynb
 ```
 
-Seed 42 keeps the plain experiment name; other seeds are stored as `<name>_seed<seed>`.
+Run all cells in order using the same environment. The notebook writes `Results/v2/{train,test}.csv` and `Features/v2/{train,test}_features.pkl`. Feature assembly needs the relative entropy step even though cross-validation excludes this label-dependent feature.
 
-## Layout
+### 2. Train the models
 
-| Path | Purpose |
+Cross-validation pools both tables and splits by user. Complete all 15 adapter jobs first. `cv_all.py` skips adapter folds with missing inputs. Use fresh caches if the data, row order, features or model versions change.
+
+```bash
+(
+  set -e
+  for split in train test; do
+    python script/embed_posts.py "$split" --device cuda:0
+  done
+  for repeat in 0 1 2; do
+    for fold in 0 1 2 3 4; do
+      python script/cv_ft.py --repeat "$repeat" --outer "$fold" --device cuda:0
+    done
+  done
+  python script/cv_all.py --repeats 3 --device cuda:0
+  python script/cv_tfidf.py --repeats 3
+  python script/cv_all.py --repeats 3 --device cuda:0 --configs \
+    context_only only_SIM only_LSM only_OWN_LIWC only_BEHAVIOR only_LSMX_no_par
+  python script/cv_all.py --repeats 3 --device cuda:0 --configs \
+    only_LSM_function only_LSMX_function only_LSM_pronoun only_LSM_content
+)
+```
+
+Each configuration should have 15 prediction files under `models/v2/cv_all/<config>/`. See [feature_cols.py](script/feature_cols.py) for the full configuration list.
+
+### 3. Analyse predictions
+
+These CPU analyses reuse the cleaned tables, features, adapter scores and predictions. Pre-disclosure evaluation keeps the models and alarm rules fixed. Paired tests use 2,000 stratified user bootstrap samples with Holm correction by metric and comparison family.
+
+```bash
+python script/cv_significance.py --repeats 3 --boot 2000
+python script/feature_group_analysis.py
+python script/error_analysis.py
+python script/error_analysis.py lean2_without_RE
+python script/lsm_ablation.py
+python script/pre_disclosure.py --repeats 3 --boot 2000 --seed 0
+python script/additional_significance.py --repeats 3 --boot 2000
+```
+
+Check the summaries before [regenerating the paper assets](#reproduce-the-paper-without-training).
+
+| Output | Expected result |
 |---|---|
-| `paths.py`, `data_prep.py` | locations, reading and cleaning threads, user split, time sorting |
-| `post_features.py`, `features_history.py`, `feature_cols.py` | post-level features (LIWC, LSM/LSMX, RE, cosine, PHQ), history features, feature groups and all experiment definitions |
-| `seq_model.py`, `seq_eval.py`, `experiment.py` | causal Transformer, alarm rule and metrics, 5-fold training and evaluation |
-| `run_experiments.py`, `run_grid.py` | command-line entry points |
-| `embed_posts.py`, `finetune_mental.py` | MentalRoBERTa baselines |
-| `cv_splits.py`, `cv_ft.py`, `cv_all.py`, `cv_tfidf.py`, `cv_significance.py` | repeated cross-validation, TF-IDF baseline, paired tests |
-| `error_analysis.py` | false positives and negatives, self-report rule baseline |
-| `feature_group_analysis.py` | AUC after n posts, detection delay and error profile of each feature group |
-| `annotation_material.py` | Blind reading material for the manual annotation of misclassified users (local, git-ignored output) |
-| `paper/` | ACL-format paper (`main.tex`, `refs.bib`) and the scripts that generate its tables and figures; build with `tectonic -X compile main.tex` |
-| `benchmark.py` | per-post inference cost (`docs/benchmark_results.json`) |
-| `docs/` | `SYSTEM_REPORT_EN.md` (full report, with PDF), figure and PDF scripts |
-| `tests/` | synthetic-data checks |
+| `models/v2/cv_all/{summary,pairs}.csv` | 15 configurations with three repeats each and 22 comparisons |
+| `docs/figures/lsm_ablation_pairs.csv` | Seven comparisons involving four LSM subsets |
+| `Results/v2/additional_significance/pairs.csv` | Five exploratory comparisons, corrected separately |
+| `Results/v2/pre_disclosure/timing.csv` | For `ft_logit`, the original pattern and label 1, the reported run flagged 41 of 83 users before the match in at least two repeats |
 
-Run the tests with `python tests/test_features_history.py` (and the other files in `tests/`).
+The first matching phrase is a textual reference point. It cannot establish when symptoms began or when a user first disclosed them.
 
-## Known limitations
+Manual review requires private annotation sheets. [annotation_material.py](script/annotation_material.py) reads the initial case list and [fn_analysis.py](script/fn_analysis.py) uses the completed annotations.
 
-- Only 102 depressed users: most differences between feature sets are not resolvable.
-- The relative-entropy feature is fitted on labels with cross-fitting and is therefore excluded from the cross-validation.
-- The online client (`Test/`) is not tracked and has not been aligned with this pipeline. It reads the team token from the
-  environment variable `ERISK_TEAM_TOKEN`; never commit tokens.
+## Optional experiments
+
+**Single split.** Reproducing the earlier runs requires the original `splits/user_split.csv`. Without it, preprocessing creates a new assignment with seed 42.
+
+```bash
+python script/run_experiments.py only_PHQ lean lean2 all --seeds 42 43 44 --device cuda:0
+```
+
+**Extensions.** These two experiments require new model fits and are outside the reported results.
+
+```bash
+# Add matching features directly to PHQ and compare with the saved PHQ baseline.
+python script/cv_all.py --repeats 3 --device cuda:0 --configs \
+  lean_PHQ_plus_LSM lean_PHQ_plus_LSMX_no_par
+python script/lsm_cv_summary.py --boot 2000
+
+# Compare real reply–parent pairs with random, length and topic controls.
+# The audit and training steps use the LIWC counts in Results/v2/liwc/.
+python script/shuffled_parent.py audit --shard 0 15
+python script/shuffled_parent.py train --device cuda:0
+python script/shuffled_parent.py summarize
+```
+
+Results go to `Results/v2/lsm_cv_ablation/` and `Results/v2/shuffled_parent/seed_2026/`, respectively.

@@ -30,6 +30,15 @@
 %Including images in your LaTeX document requires adding
 %additional package(s)
 \usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+
+\usepackage{enumitem}
+
+\newcommand{\allie}[1]{\textcolor{blue}{\bf\small [#1$_{AL}$]}}
+
+\newcommand{\mysubsection}[1]{\vspace{0.3em}
+\noindent\textbf{#1}}
 
 % If the title and author information does not fit in the area allocated, uncomment the following
 %
@@ -37,7 +46,8 @@
 %
 % and set <dim> to something 5cm or larger.
 
-\title{Instructions for *ACL Proceedings}
+% \title{What Do Linguistic Feature Groups Contribute to Early Depression Detection? A Repeated Cross-Validation and Error Analysis on Reddit Users}
+\title{What Do Linguistic Feature Groups Contribute to Early Depression Detection? A Repeated Cross-Validation on Self-Reported Depression Labels from Reddit}
 
 % Author information can be set in various styles:
 % For several authors from the same institution:
@@ -107,271 +117,415 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-This document is a supplement to the general instructions for *ACL authors. It contains instructions for using the \LaTeX{} style files for ACL conferences.
-The document itself conforms to its own specifications, and is therefore an example of what your manuscript should look like.
-These instructions should be used both for papers submitted for review and for final versions of accepted papers.
+We examine how often models for early depression detection flag a Reddit user before the first post matching a self-report pattern.
+Of the 891 users in our sample, 102 were labelled positive on the basis of a self-reported diagnosis. We compared five feature groups over three repeats of five-fold cross-validation, selecting alarm rules on the training users.
+Similarity to statements based on the PHQ-9 gave the highest PR-AUC of any single group (.742). Adding three word categories and four measures of how closely a reply matched its parent raised PR-AUC to .777. The difference fell short of significance after Holm correction.
+An adapter-tuned MentalRoBERTa model improved F1 over PHQ by .070 in an exploratory comparison. Its F1 was close to that of a rule that flagged the first matching post (.788 and .783).
+For 41 of the 83 positive users whose posts matched the rule, the model raised an alarm earlier in at least two of the three repeats.
+When we stopped just before the first match in both classes, the model's mean recall across all 102 positive users fell from 79.4\% to 52.3\%. Its false alarm rate fell from 2.87\% to 2.11\%.
 \end{abstract}
+
+
 
 \section{Introduction}
 
-These instructions are for authors submitting papers to *ACL conferences using \LaTeX. They are not self-contained. All authors must follow the general instructions for *ACL proceedings,\footnote{\url{http://acl-org.github.io/ACLPUB/formatting.html}} and this document contains additional instructions for the \LaTeX{} style files.
+In early depression detection, delay is often measured by the number of posts read before an alarm \cite{10.1145/3159652.3159725}. An alarm after ten posts thus incurs the same penalty whether a phrase such as ``my depression'' first appears in the second post or the hundredth. Only in the former case was the phrase available to the classifier, a distinction that matters when self-reported diagnoses supply the labels.
 
-The templates include the \LaTeX{} source of this document (\texttt{acl\_latex.tex}),
-the \LaTeX{} style file used to format it (\texttt{acl.sty}),
-an ACL bibliography style (\texttt{acl\_natbib.bst}),
-an example bibliography (\texttt{custom.bib}),
-and the bibliography for the ACL Anthology (\texttt{anthology.bib}).
+The eRisk 2025 collection includes parent posts for many Reddit comments \cite{10.1007/978-3-032-04354-2_15}. A user's first post may already describe a symptom covered by the nine-item Patient Health Questionnaire (PHQ-9), whereas measuring linguistic similarity between writers requires both a reply and its parent. Histories of equal length can therefore differ in how much conversational evidence they provide.
 
-\section{Engines}
+We compare five feature groups using a common causal Transformer and identical user splits, with TF-IDF and two variants of MentalRoBERTa as reference models. For the timing analysis, we truncate histories in both classes just before the first self-report match. Users without a match retain their full histories, so we can estimate false alarm rates across all controls.
 
-To produce a PDF file, pdf\LaTeX{} is strongly recommended (over original \LaTeX{} plus dvips+ps2pdf or dvipdf).
-The style file \texttt{acl.sty} can also be used with
-lua\LaTeX{} and
-Xe\LaTeX{}, which are especially suitable for text in non-Latin scripts.
-The file \texttt{acl\_lualatex.tex} in this repository provides
-an example of how to use \texttt{acl.sty} with either
-lua\LaTeX{} or
-Xe\LaTeX{}.
+\noindent\textbf{RQ1.} Which feature groups improve user ranking over a text-free baseline?
 
-\section{Preamble}
+\noindent\textbf{RQ2.} How early do the models flag users, and how often do alarms precede the first post matching a self-report pattern?
 
-The first line of the file must be
-\begin{quote}
-\begin{verbatim}
-\documentclass[11pt]{article}
-\end{verbatim}
-\end{quote}
+\noindent\textbf{RQ3.} Do feature combinations or an adapter-tuned encoder improve on PHQ-9 similarity?
 
-To load the style file in the review version:
-\begin{quote}
-\begin{verbatim}
-\usepackage[review]{acl}
-\end{verbatim}
-\end{quote}
-For the final version, omit the \verb|review| option:
-\begin{quote}
-\begin{verbatim}
-\usepackage{acl}
-\end{verbatim}
-\end{quote}
+\noindent\textbf{RQ4.} Which users do the models misclassify, and how much do their errors overlap?
 
-To use Times Roman, put the following in the preamble:
-\begin{quote}
-\begin{verbatim}
-\usepackage{times}
-\end{verbatim}
-\end{quote}
-(Alternatives like txfonts or newtx are also acceptable.)
+\section{Related Work}
 
-Please see the \LaTeX{} source of this document for comments on other packages that may be useful.
+\mysubsection{Language and posting behaviour.}
+Work on predicting depression from social media has combined language with behaviour \cite{de2013predicting} and post representations with user-level linguistic features \cite{8580405}. Within a user's history, associations among linguistic features can vary with the timing of self-reported depressive episodes \cite{kelley_using_2022}. We track word use across posts with categories from Linguistic Inquiry and Word Count (LIWC) \cite{db1b90134146476c87669e1d64249f0e}.
 
-Set the title and author using \verb|\title| and \verb|\author|. Within the author list, format multiple authors using \verb|\and| and \verb|\And| and \verb|\AND|; please see the \LaTeX{} source for examples.
+\citet{ZHANG2023103417} used PHQ-9 item descriptions \cite{kroenke_phq-9_2001} to identify symptoms in individual posts. For our user-level task, we draw on the use of prototypical statements to retrieve evidence of suicide risk \cite{varadarajan-etal-2024-archetypes}. We represent each item with a first-person statement and score its similarity to each post using a procedure originally applied to extremist traits \cite{lahnala_unifying_2025}. MentalRoBERTa \cite{ji-etal-2022-mentalbert} provides a comparison with representations learned from mental health discussions.
 
-By default, the box containing the title and author names is set to the minimum of 5 cm. If you need more space, include the following in the preamble:
-\begin{quote}
-\begin{verbatim}
-\setlength\titlebox{<dim>}
-\end{verbatim}
-\end{quote}
-where \verb|<dim>| is replaced with a length. Do not set this length smaller than 5 cm.
+\mysubsection{Language in conversation.}
+Language style matching (LSM) measures correspondence in two writers' use of function words \cite{ireland_language_2010}. In text messages, \citet{STAMATIS2022151} found greater matching of informal language among people above a depression symptom cutoff, with no significant group difference for function words. This distinction motivates our separate analyses of function words and of content and emotion words. A complementary measure of semantic similarity uses sentence embeddings \cite{reimers-gurevych-2019-sentence}.
 
-\section{Document Body}
+\mysubsection{Timing and label validity.}
+Interpreting early predictions from a stream of posts \cite{burdisso2019ss3} requires knowing how the labels were obtained \cite{harrigian-etal-2021-state,arnaout-etal-2026-responsible}. For instance, \citet{10.1145/3290605.3300364} found that models trained on online proxies for diagnosis generalised poorly to clinical samples. In eRisk, the first matching post provides an observable reference point for timing an alarm, although symptom onset remains unknown.
 
-\subsection{Footnotes}
+\section{Data and Task}
 
-Footnotes are inserted with the \verb|\footnote| command.\footnote{This is a footnote.}
+\mysubsection{Data.}
+The eRisk dataset contains 909 Reddit users \cite{10.1007/978-3-032-04354-2_15}. After removing empty, deleted and removed posts, 18 controls had no posts left. We kept all 343{,}153 remaining posts. We call the 102 users labelled through self-reported diagnoses positive users. The 789 controls had shorter histories and wrote shorter posts (Table~\ref{tab:data}).
 
-\subsection{Tables and figures}
-
-See Table~\ref{tab:accents} for an example of a table and its caption.
-\textbf{Do not override the default caption sizes.}
-
-\begin{table}
-  \centering
-  \begin{tabular}{lc}
-    \hline
-    \textbf{Command} & \textbf{Output} \\
-    \hline
-    \verb|{\"a}|     & {\"a}           \\
-    \verb|{\^e}|     & {\^e}           \\
-    \verb|{\`i}|     & {\`i}           \\
-    \verb|{\.I}|     & {\.I}           \\
-    \verb|{\o}|      & {\o}            \\
-    \verb|{\'u}|     & {\'u}           \\
-    \verb|{\aa}|     & {\aa}           \\\hline
-  \end{tabular}
-  \begin{tabular}{lc}
-    \hline
-    \textbf{Command} & \textbf{Output} \\
-    \hline
-    \verb|{\c c}|    & {\c c}          \\
-    \verb|{\u g}|    & {\u g}          \\
-    \verb|{\l}|      & {\l}            \\
-    \verb|{\~n}|     & {\~n}           \\
-    \verb|{\H o}|    & {\H o}          \\
-    \verb|{\v r}|    & {\v r}          \\
-    \verb|{\ss}|     & {\ss}           \\
-    \hline
-  \end{tabular}
-  \caption{Example commands for accented characters, to be used in, \emph{e.g.}, Bib\TeX{} entries.}
-  \label{tab:accents}
+\begin{table}[t]
+\centering\footnotesize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrr}
+\toprule
+& Positive & Control \\
+\midrule
+Users & 102 & 789 \\
+Posts & 66{,}679 & 276{,}474 \\
+Posts per user, median [IQR] & 525 [131, 1005] & 216 [50, 705] \\
+Words per post, median & 22 & 13 \\
+Comments among posts & 93.4\% & 89.6\% \\
+Posts with parent text & 64.0\% & 59.3\% \\
+Time span (days), median & 1181 & 388 \\
+Users with a self-report phrase & 83 (81\%) & 27 (3.4\%) \\
+\bottomrule
+\end{tabular}}
+\caption{Reddit histories after cleaning. The last row counts users whose own posts matched the original self-report pattern at least once (\S\ref{app:sr}).}
+\label{tab:data}
 \end{table}
 
-As much as possible, fonts in figures should conform
-to the document fonts. See Figure~\ref{fig:experiments} for an example of a figure and its caption.
+\mysubsection{Task and alarm rule.}
+After post $t$, the model estimates the probability $p_t$ of a positive label. It flags the user on the last post $d$ of the first run of $k$ consecutive scores at or above $\theta$. A user with no alarm receives a negative prediction. We choose $\theta$ from .05 to .95 in steps of .05 and $k\in\{1,3,5,10\}$ to maximise latency-weighted F1,
+\begin{equation*}
+F_{\mathrm{lat}} = F_1\cdot\bigl(1-\operatorname{median}_{\text{TP}}\,(-1+\tfrac{2}{1+e^{-\rho (d-1)}})\bigr),
+\end{equation*}
+with $\rho=0.0078$ \cite{10.1145/3159652.3159725}. Delay counts posts through the alarm and is summarised over true positives (TP). We rank users by their highest score for ROC-AUC and PR-AUC (average precision). For AUC@$n$ we use the score at post $n$, carrying forward the last score for shorter histories.
 
-Using the \verb|graphicx| package graphics files can be included within figure
-environment at an appropriate point within the text.
-The \verb|graphicx| package supports various optional arguments to control the
-appearance of the figure.
-You must include it explicitly in the \LaTeX{} preamble (after the
-\verb|\documentclass| declaration and before \verb|\begin{document}|) using
-\verb|\usepackage{graphicx}|.
+\section{Features and Models}
+\label{sec:features}
 
-\begin{figure}[t]
-  \includegraphics[width=\columnwidth]{example-image-golden}
-  \caption{A figure with a caption that runs for more than one line.
-    Example image is usually available through the \texttt{mwe} package
-    without even mentioning it in the preamble.}
-  \label{fig:experiments}
-\end{figure}
+\mysubsection{Per-post feature groups.}
+We give every model in the feature comparison three context variables. These record the log post index, whether the post is a comment and whether its parent text is available. The context model uses only these variables. The counts below include them.
 
-\begin{figure*}[t]
-  \includegraphics[width=0.48\linewidth]{example-image-a} \hfill
-  \includegraphics[width=0.48\linewidth]{example-image-b}
-  \caption {A minimal working example to demonstrate how to place
-    two images side-by-side.}
-\end{figure*}
+\textbf{PHQ} (28 features). We compare each post with nine first-person statements, one per PHQ-9 item (\S\ref{app:phq}). We keep the current and highest similarity to each statement so far, the mean over items and six summaries of that mean. These similarities do not measure symptom severity.
 
-\subsection{Hyperlinks}
+\textbf{LIWC} (33). We use the rates of 15 LIWC2015 categories \cite{db1b90134146476c87669e1d64249f0e}, including sadness, anxiety and health, and their running means.
 
-Users of older versions of \LaTeX{} may encounter the following error during compilation:
-\begin{quote}
-\verb|\pdfendlink| ended up in different nesting level than \verb|\pdfstartlink|.
-\end{quote}
-This happens when pdf\LaTeX{} is used and a citation splits across a page boundary. The best way to fix this is to upgrade \LaTeX{} to 2018-12-01 or later.
+\textbf{Matching} has two versions. LSM counts (73) compares a comment with its parent on ten groups of word counts. LSM alignment (43) uses word rates and keeps the direction of the difference between writers.
 
-\subsection{Citations}
+\textbf{Cosine similarity} (10). We compare the comment and parent embeddings from all-MiniLM-L6-v2.
 
-\begin{table*}
-  \centering
-  \begin{tabular}{lll}
-    \hline
-    \textbf{Output}           & \textbf{natbib command} & \textbf{ACL only command} \\
-    \hline
-    \citep{Gusfield:97}       & \verb|\citep|           &                           \\
-    \citealp{Gusfield:97}     & \verb|\citealp|         &                           \\
-    \citet{Gusfield:97}       & \verb|\citet|           &                           \\
-    \citeyearpar{Gusfield:97} & \verb|\citeyearpar|     &                           \\
-    \citeposs{Gusfield:97}    &                         & \verb|\citeposs|          \\
-    \hline
-  \end{tabular}
-  \caption{\label{citation-guide}
-    Citation commands supported by the style file.
-    The style is based on the natbib package and supports all natbib citation commands.
-    It also supports commands defined in previous ACL style files for compatibility.
-  }
+\textbf{Behaviour} (9). We use log word count, an indicator for posting between 00:00 and 05:59 UTC, log time since the previous post and their running means.
+
+About 60\% of posts have parent text. We update the matching and cosine summaries only on these posts. Appendix~\ref{app:impl} gives the history features. We standardise each feature on the training users and clip it to $\pm10$.
+
+\mysubsection{Style matching scores.}
+For category $c$ with counts $a_c,b_c$ in the reply and parent, we compute $1-|a_c-b_c|/(a_c+b_c+10^{-6})$ and average over a group $G$. We use one group of function words and common verbs, four pronoun groups and five groups for content and emotion. Standard LSM uses rates for nine function-word categories \cite{ireland_language_2010}. Our groups are broader and counts also reflect post length. For the alignment version we use rates $r_c$ in the reply and $q_c$ in the parent and keep two scores per group,
+\begin{align*}
+m_G &= \tfrac{1}{|G|}\textstyle\sum_{c\in G}\bigl(1-\tfrac{|r_c-q_c|}{r_c+q_c+10^{-6}}\bigr),\\
+\delta_G &= \tfrac{1}{|G|}\textstyle\sum_{c\in G}(r_c-q_c).
+\end{align*}
+Two zero rates give a match of one, so even a pair of short posts can score highly.
+
+\mysubsection{Sequence model.}
+A linear layer feeds a three-layer Transformer encoder (hidden size 256, four heads, dropout 0.3, 4.0M parameters). A causal mask limits the score at post $t$ to information from the first $t$ posts.
+We average the binary cross-entropy over each user's posts and weight positive users by the ratio of controls to positives. We train with AdamW \cite{loshchilov2019decoupledweightdecayregularization} at a learning rate of $3\cdot10^{-5}$ and reserve 12\% of the training users for early stopping.
+
+\mysubsection{Reference systems.}
+We use MentalRoBERTa in two ways. For the frozen model we average the final layer over tokens in each post (768 dimensions). For the adapter we train a bottleneck adapter and classification head to predict the user's label from one post. The sequence model receives the embedding or the resulting logit along with the three context variables. We also fit logistic regression to word unigrams and bigrams weighted by TF-IDF \cite{SALTON1988513}. We apply the sigmoid to the running mean of the post logits. A final rule flags the first post matching a self-report pattern (\S\ref{app:sr}) without any training.
+
+\mysubsection{Combinations.}
+We also test three combinations built on PHQ.
+Each added feature enters with its current value and running mean, and every combination includes the three context features.
+\emph{PHQ + 3 LIWC} (34 features) adds the health, anxiety and sadness LIWC rates.
+\emph{PHQ + 3 LIWC + 4 LSM} (42) adds four count-based matching scores for negative emotion, perceptual processes, social words and first-person singular pronouns.
+\emph{PHQ + 3 LIWC + LSM alignment} (74) instead adds the 20 alignment features ($m_G$ and $\delta_G$ for the ten groups), each with its running mean ($25+6+40+3$).
+
+\section{Evaluation Protocol}
+
+\textbf{Cross-validation.}
+We repeated stratified five-fold cross-validation three times with the same user splits for all configurations. Within each outer training set we trained five sequence models, each leaving out a different fifth of the users. We pooled predictions for these omitted users to select $(\theta,k)$. For each outer test user we averaged the five models' probabilities and applied this rule. We refitted the adapter and TF-IDF classifier within each outer training set (\S\ref{app:impl}). Earlier feature and hyperparameter choices used some of the same users (Limitations).
+
+\textbf{Comparisons.}
+We pooled the five test folds in each repeat and averaged the three scores. With only 102 positive users, uncertainty can be substantial \cite{VAROQUAUX201868}. We drew 2,000 bootstrap samples of users within labels, keeping all predictions for each sampled user together across models and repeats. We report pointwise 95\% percentile intervals and two-sided paired bootstrap tests.
+
+We applied Holm correction \cite{29def780-e117-38f0-8afb-edf384af3fad} separately for each metric within each of three families (9 reference, 4 TF-IDF and 9 feature comparisons, Table~\ref{tab:pairs}). After seeing the results, we added two exploratory families. One compares seven pairs for the LSM subsets (\S\ref{app:lsm}). The other compares five pairs for RQ3 (Table~\ref{tab:key}). We kept the original adjustments.
+
+\textbf{Timing and errors.}
+We searched each user's post bodies for the first match to the original pattern (\S\ref{app:sr}). We counted a user as flagged early if the alarm came strictly before that post in at least two of the three repeats. We also counted a user as misclassified if a model was wrong in at least two repeats. A separate analysis counted the first alarm in each repeat to distinguish alarms on the matching post from those that came later.
+
+\section{Results}
+
+\subsection{Individual Feature Groups (RQ1)}
+
+\begin{table*}[t]
+\centering\small
+\input{tab_results.tex}
+\caption{Means over three repeats of five-fold cross-validation. Brackets give 95\% user bootstrap intervals. PR-AUC is average precision (positive fraction .114). Feature counts include the three context variables. $F_{\mathrm{lat}}$ weights F1 by delay. The last row ranks users by the number of matching posts seen so far and flags the first match.}
+\label{tab:results}
 \end{table*}
 
-Table~\ref{citation-guide} shows the syntax supported by the style files.
-We encourage you to use the natbib styles.
-You can use the command \verb|\citet| (cite in text) to get ``author (year)'' citations, like this citation to a paper by \citet{Gusfield:97}.
-You can use the command \verb|\citep| (cite in parentheses) to get ``(author, year)'' citations \citep{Gusfield:97}.
-You can use the command \verb|\citealp| (alternative cite without parentheses) to get ``author, year'' citations, which is useful for using citations within parentheses (e.g. \citealp{Gusfield:97}).
+The context model reached ROC-AUC .662 and PR-AUC .333 without reading a word (Table~\ref{tab:results}). All five groups improved ROC-AUC over this baseline (Holm $p\leq.018$). Only PHQ, LIWC and the two matching variants also improved PR-AUC ($p\leq.042$). The baseline flagged 583 of 789 controls in at least two repeats.
 
-A possessive citation can be made with the command \verb|\citeposs|.
-This is not a standard natbib command, so it is generally not compatible
-with other style files.
+PHQ had the highest PR-AUC among single groups (.742), followed by LIWC (.660). Their difference of .082 gave Holm $p=.024$ in the user bootstrap and $p=.209$ in a test over folds (\S\ref{app:pairs}). PHQ exceeded both matching variants by at least .186 in PR-AUC (Holm $p=.004$). The ROC-AUC difference between PHQ and LIWC was .027 (Holm $p=.004$). The behaviour model reached ROC-AUC .808, but its PR-AUC of .375 was only .042 above the context model's (Holm $p=.686$).
 
-\subsection{References}
+\mysubsection{Matching by word category.}
+We fitted the same model using just the five content and emotion scores and the context variables. Its PR-AUC was .547, close to .556 with all ten scores. The function-word composite alone reached .343, close to the baseline's .333 (Holm $p=1$), even though its ROC-AUC rose to .758 ($p=.0035$). The four pronoun scores fell in between (Appendix~\ref{app:lsm}).
 
-\nocite{Ando2005,andrew2007scalable,rasooli-tetrault-2015}
+\subsection{Alarm Timing (RQ2)}
 
-The \LaTeX{} and Bib\TeX{} style files provided roughly follow the American Psychological Association format.
-If your own bib file is named \texttt{custom.bib}, then placing the following before any appendices in your \LaTeX{} file will generate the references section for you:
-\begin{quote}
-\begin{verbatim}
-\bibliography{custom}
-\end{verbatim}
-\end{quote}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_curves.pdf}
+\caption{As each model reads more posts, we track the ROC-AUC of the current score (left) and the fractions of positive users (middle) and controls (right) flagged so far. Curves average three repeats. Bands give 95\% bootstrap intervals from 500 draws. Dashed lines show PHQ with three LIWC categories and the text-based reference models.}
+\label{fig:curves}
+\end{figure*}
 
-You can obtain the complete ACL Anthology as a Bib\TeX{} file from \url{https://aclweb.org/anthology/anthology.bib.gz}.
-To include both the Anthology and your own .bib file, use the following instead of the above.
-\begin{quote}
-\begin{verbatim}
-\bibliography{anthology,custom}
-\end{verbatim}
-\end{quote}
+\begin{table*}[t]
+\centering\small
+\resizebox{0.85\textwidth}{!}{\input{tab_early.tex}}
+\caption{Ranking and alarms on full histories. Flagged $\leq$10 gives the share of all 102 positive users flagged by post ten. We average precision and median delay over repeats. Quartiles pool delays of detected positive users across repeats.}
+\label{tab:early}
+\end{table*}
 
-Please see Section~\ref{sec:bibtex} for information on preparing Bib\TeX{} files.
+\mysubsection{The first ten posts.}
+After one post, LIWC ranked users slightly better than PHQ (.763 versus .748 ROC-AUC). By post ten, PHQ had passed LIWC (.875 versus .847). Both reached a median delay of 14 posts. LIWC flagged more positive users by post ten (31\% versus 28\%) at lower precision over the full history (.613 versus .699). The count-based matching model flagged only 4\% of positive users by post ten. Its median delay was 40 posts, 26 more than PHQ's (Holm $p=.0045$).
 
-\subsection{Equations}
+TF-IDF had the highest AUC@10 (.902) and the shortest median delay (5.7 posts). Its median was 3.8 posts shorter than the adapter's and 8.3 shorter than PHQ's (both Holm $p=.002$). Both matching variants and cosine similarity started near chance (.53--.56). Their scores improved as the models read more posts (Figure~\ref{fig:curves}, Table~\ref{tab:early}).
 
-An example equation is shown below:
-\begin{equation}
-  \label{eq:example}
-  A = \pi r^2
-\end{equation}
+\mysubsection{Alarms before the first self-report match.}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_timing.pdf}
+\caption{Timing of the first alarm relative to the first matching post. Each row summarises 249 evaluations of the same 83 positive users across three repeats. The first three categories indicate alarms before, on or after the matching post. \emph{None} indicates that the model never raised an alarm.}
+\label{fig:timing}
+\end{figure*}
 
-Labels for equation numbers, sections, subsections, figures and tables
-are all defined with the \verb|\label{label}| command and cross references
-to them are made with the \verb|\ref{label}| command.
+The adapter and the self-report rule achieved similar F1 scores (.788 and .783), with median delays of 9.5 and 55 posts, respectively. Since the medians cover different sets of detected users, we also compared alarm times for each of the 83 positive users with a match.
 
-This an example cross-reference to Equation~\ref{eq:example}.
+The adapter flagged 41 of these users before their first match in at least two repeats (49.4\%, 95\% CI 39.0--59.8\%), compared with 40 for PHQ and 47 for the context model. For 36 users the adapter raised an early alarm in all three repeats.
 
-\subsection{Appendices}
+To estimate false alarm rates under the same cutoff, we truncated histories in both classes just before the first match, keeping the fitted models and alarm rules fixed. Users without a match retained their full histories, while a match on the first post precluded an alarm. Among the 789 controls, the mean false alarm rate across repeats was 70.13\% for the context model, 3.51\% for PHQ and 2.11\% for the adapter. For the adapter, this was a drop of 0.76 percentage points from 2.87\% on full histories.
 
-Use \verb|\appendix| before any appendix section to switch the section numbering over to letters. See Appendix~\ref{sec:appendix} for an example.
+Across all 102 positive users, the adapter's mean recall fell from 79.4\% to 52.3\%. Its F1 fell from .788 to .620 (paired change $-.167$, 95\% CI $[-.235,-.104]$). The frozen encoder flagged more matched positive users early (44 of 83) but also flagged more controls (3.25\%). Its F1 on the shorter histories was .594. With a broader pattern, the adapter flagged 40 of 92 matched positive users early (Appendix~\ref{app:timing}).
 
-\section{Bib\TeX{} Files}
-\label{sec:bibtex}
+\mysubsection{Alarm timing across repeats.}
+Pooling the three repeats for each matched user gives 249 evaluations per model (Figure~\ref{fig:timing}). The adapter and the 42-feature model each raised 210 alarms. Of the adapter's alarms, 127 preceded the match, five occurred on the matching post and 78 followed it. The corresponding counts for the 42-feature model were 123, four and 83. In the 127 evaluations in which the adapter flagged the user before the match, the median lead was 47 posts.
 
-Unicode cannot be used in Bib\TeX{} entries, and some ways of typing special characters can disrupt Bib\TeX's alphabetization. The recommended way of typing special characters is shown in Table~\ref{tab:accents}.
+\subsection{Beyond PHQ-9 Similarity (RQ3)}
 
-Please ensure that Bib\TeX{} records contain DOIs or URLs when possible, and for all the ACL materials that you reference.
-Use the \verb|doi| field for DOIs and the \verb|url| field for URLs.
-If a Bib\TeX{} entry has a URL or DOI field, the paper title in the references section will appear as a hyperlink to the paper, using the hyperref \LaTeX{} package.
+\begin{table}[t]
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{\input{tab_key.tex}}
+\caption{Five exploratory comparisons on full histories. We added three LIWC categories to PHQ (34 features) and then four matching scores (42). Entries give differences in PR-AUC, F1 and median delay in posts. Parentheses give Holm-adjusted $p$-values for each column.}
+\label{tab:key}
+\end{table}
+
+\mysubsection{Adding word categories and matching scores.}
+Adding health, anxiety and sadness to PHQ changed PR-AUC by .007 and reduced median delay by 3.67 posts (Holm $p=.008$ for delay). Adding four matching scores to those 34 features raised PR-AUC by .028 (Holm $p=.075$) and increased median delay by 3.50 posts ($p=.008$). Each median covers the positive users detected by that model, so the change can also reflect whom it detected.
+
+The 42-feature model had the highest PR-AUC among the feature combinations (.777 versus .742 for PHQ). The paired difference was .035 (95\% CI .006 to .061). Its bootstrap $p$-value rose from .027 to .108 after adjustment. None of the five PR-AUC comparisons passed the .05 threshold after correction (Table~\ref{tab:key}).
+
+Using alignment in place of the four scores gave PR-AUC .753, a difference of .010 from PHQ (Holm $p=1$). The alignment model's median delay was six posts longer than that of PHQ with three LIWC categories (Holm $p=.005$).
+
+\mysubsection{Using an adapter.}
+The adapter had the highest full-history PR-AUC among the trained models (.792). It exceeded TF-IDF by .111 and the frozen encoder by .065 (Holm $p=.002$ and $.045$). Its PR-AUC gain of .049 over PHQ had an adjusted $p$-value of .159.
+
+The alarm decisions showed a clearer difference. Compared with PHQ, the adapter gained .070 in F1 (95\% CI .018 to .120, Holm $p=.010$) and .080 in latency-weighted F1 ($p=.0025$). Against the 74-feature model, its F1 gain of .065 fell short of significance ($p=.088$). Its median delay was 6.83 posts shorter and its latency-weighted F1 was .082 higher (both $p=.0045$). Appendix~\ref{app:pairs} gives the ranking tests.
+
+\subsection{Error Analysis (RQ4)}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_errors.pdf}
+\caption{Overlap in classification errors. The left panel counts users misclassified in at least two repeats. The other panels give the fraction of users missed (or falsely flagged) by either model who were missed (or falsely flagged) by both.}
+\label{fig:errors}
+\end{figure*}
+
+\begin{table*}[t]
+\centering\small
+\resizebox{0.85\textwidth}{!}{\input{tab_errors.tex}}
+\caption{Errors in at least two repeats. Posts and MH give the median history length and median share of posts with a mental health term. SR gives the share of users with a self-report match. The last columns give full-history recall for positive users with and without a match.}
+\label{tab:errors}
+\end{table*}
+
+PHQ and PHQ with three LIWC categories missed much the same users. Of those missed by either model, 89\% were missed by both. For PHQ and the adapter the overlap was 36\% (Figure~\ref{fig:errors}). False positives overlapped less often. For PHQ, LIWC, the matching variants and behaviour, the share in common ranged from 7\% to 26\%, except for the two matching variants, which shared 37\%.
+
+\mysubsection{False negatives.}
+The adapter missed 20 positive users. Their histories contained a median of 854 posts, compared with 464 for those it detected ($p=.236$). The median share of posts with a mental health term was 2.8\% and 15.5\%, respectively (unadjusted $p<.001$). Yet when we read selected posts without seeing the model scores, we found a first-person account of a diagnosis or ongoing depression for 18 of the 20 missed users (\S\ref{app:errors}).
+
+At least one post matched the broader pattern for 16 of the 20 missed users. Although the adapter typically ranked these posts in the top 3\% of their author's history, the median sequence score rose from 52\% of the threshold on the preceding post to only 60\% on the matching post.
+
+For 15 of the 20 missed users, the most frequent outcome across repeats was that the score never reached the threshold. For five it reached the threshold but did not stay there for $k$ posts.
+
+\mysubsection{False positives.}
+The original pattern matched 3.4\% of all controls and 38\% of the controls the adapter flagged incorrectly (Table~\ref{tab:errors}). In the manual review, 10 of its 21 false positives described their own depression. Six discussed another mental health condition or its treatment, four described a chronic physical illness and one supported others in a mental health community.
+
+\mysubsection{History length.}
+For TF-IDF, recall fell from .87 among users with fewer than 100 posts to .57 among those with at least 500 (Table~\ref{tab:length}). For the adapter it fell from .87 to .76. PHQ and LIWC both had their lowest recall (.61) in the shortest histories. Only 23 positive users fell in that group.
+\begin{table}[t]
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\input{tab_length.tex}
+\caption{Recall and false alarm rate (in parentheses) by history length. Headers give positive and control counts. We use the same majority rule as in Table~\ref{tab:errors}.}
+\label{tab:length}
+\end{table}
+
+\section{Discussion}
+
+Despite a .070 difference in full-history F1 favouring the adapter over PHQ (Table~\ref{tab:key}), the two models flagged almost the same number of positive users before the first match (41 and 40 of 83, respectively). The adapter's mean false alarm rate on truncated histories was lower (2.11\% versus 3.51\%, Table~\ref{tab:pre}). These differences reflect both the representations and the alarm rules, which were tuned separately for latency-weighted F1 on complete training histories.
+
+Across all 102 positive users, truncation reduced the adapter's mean number of detections per repeat from 81 to 53.3. Of the 27.7 detections lost, only 1.7 occurred on the matching post itself and 26 came later (Figure~\ref{fig:timing}). Subsequent scores may reflect both the earlier phrase and new evidence in later posts. Masking the phrase alone would allow us to estimate its contribution at a fixed observation length.
+
+The five content and emotion scores yielded nearly the same PR-AUC as all ten matching scores (Table~\ref{tab:lsm}). Adding four selected matching scores to PHQ and LIWC increased ROC-AUC by .0064, with stronger evidence from the user bootstrap (Holm $p=.0025$) than from the corrected test over folds ($p=.155$). Since users choose which discussions to enter, pairing replies with other parents on the same topic could help distinguish the influence of topic choice from that of the specific exchange.
+
+\section{Conclusion}
+
+PHQ-9 similarity had the highest PR-AUC of the single feature groups. The 42-feature combination raised PR-AUC from .742 to .777, with an adjusted $p$-value of .108. The adapter improved F1 and latency-weighted F1 over PHQ in our exploratory comparisons.
+
+A difference in median delays tells us little about which system flagged a particular person first. For 41 of the 83 positive users with a match, the adapter raised its alarm before the first matching post in at least two repeats. The text-free model did so for 47. On the same shortened histories, the two systems flagged 2.11\% and 70.13\% of controls, respectively. An early alarm count is most useful when we also know how often the same rule flags a control.
 
 \section*{Limitations}
 
-This document does not cover the content requirements for ACL or any
-other specific venue.  Check the author instructions for
-information on
-maximum page lengths, the required ``Limitations'' section,
-and so on.
+We studied one platform with 102 positive users. The labels reflect self-reported diagnoses. Controls may also describe depression. Our patterns can miss earlier statements or match a reference to someone else. They cannot date onset, diagnosis or first disclosure. Training still included matching posts. The timing analysis evaluates the fitted systems with shorter test histories.
 
-\section*{Acknowledgments}
+We chose feature groups and hyperparameters using some users later included in cross-validation. The LSM subsets and five additional comparisons were exploratory. User bootstrap intervals condition on the fitted models and omit variation from retraining. We used one training seed per fold. Applying a rule selected on single-model predictions to an ensemble may shift the alarm rate. The classifier's inner folds shared cross-fitted adapter logits, so model selection was only partly nested. The PHQ features require a 335M-parameter encoder even though they form a short vector.
 
-This document has been adapted
-by Steven Bethard, Ryan Cotterell and Rui Yan
-from the instructions for earlier ACL and NAACL proceedings, including those for
-ACL 2019 by Douwe Kiela and Ivan Vuli\'{c},
-NAACL 2019 by Stephanie Lukin and Alla Roskovskaya,
-ACL 2018 by Shay Cohen, Kevin Gimpel, and Wei Lu,
-NAACL 2018 by Margaret Mitchell and Stephanie Lukin,
-Bib\TeX{} suggestions for (NA)ACL 2017/2018 from Jason Eisner,
-ACL 2017 by Dan Gildea and Min-Yen Kan,
-NAACL 2017 by Margaret Mitchell,
-ACL 2012 by Maggie Li and Michael White,
-ACL 2010 by Jing-Shin Chang and Philipp Koehn,
-ACL 2008 by Johanna D. Moore, Simone Teufel, James Allan, and Sadaoki Furui,
-ACL 2005 by Hwee Tou Ng and Kemal Oflazer,
-ACL 2002 by Eugene Charniak and Dekang Lin,
-and earlier ACL and EACL formats written by several people, including
-John Chen, Henry S. Thompson and Donald Walker.
-Additional elements were taken from the formatting instructions of the \emph{International Joint Conference on Artificial Intelligence} and the \emph{Conference on Computer Vision and Pattern Recognition}.
+One author reviewed selected posts for the error analysis. A second reader might have classified the same cases differently.
 
-% Bibliography entries for the entire Anthology, followed by custom entries
-%\bibliography{custom,anthology-overleaf-1,anthology-overleaf-2}
+\section*{Ethical Considerations}
 
-% Custom bibliography entries only
+The data were obtained under the eRisk 2025 user agreement. We quote no posts and report only aggregate statistics.
+Depression detection can harm users through false accusations, exposure and misuse for profiling.
+Our results are meant for research on evaluation. The systems must not be used to screen, label or monitor people, and they do not give a diagnosis.
+We will release the code without data and without the LIWC dictionary, which is licensed separately.
+
 \bibliography{custom}
 
 \appendix
 
-\section{Example Appendix}
-\label{sec:appendix}
+\section{PHQ-9 Archetype Sentences}
+\label{app:phq}
 
-This is an appendix.
+We used OpenAI's GPT-4o through ChatGPT to generate one first-person archetype sentence per PHQ-9 item.
+The English prompt asked the model to act as a psychologist and convert the nine supplied PHQ-9 items into first-person archetypes.
+Each PHQ feature is the cosine similarity between the embedding (mixedbread-ai/mxbai-embed-large-v1) of a post and that of the corresponding sentence:
+(1) \emph{I haven't been wanting to do anything.}
+(2) \emph{I've been feeling really low lately.}
+(3) \emph{I can't sleep properly---either too little or too much.}
+(4) \emph{I barely have any energy to do things.}
+(5) \emph{My appetite is totally messed up.}
+(6) \emph{I feel like I'm not good enough.}
+(7) \emph{I can't focus on anything for long.}
+(8) \emph{I feel like I'm moving in slow motion.}
+(9) \emph{I just feel like giving up sometimes.}
+
+\section{Implementation Details}
+\label{app:impl}
+\mysubsection{History features.}
+For the mean PHQ similarity, the comment--parent cosine and each of the ten matching scores based on counts, we keep the current value and six summaries. These are the running maximum, minimum, range and mean, the change from the previous value, and the standard deviation of the last five values. Each alignment score and signed difference enters with its running mean. For a post with no parent text, the current parent-dependent values and changes are zero. The other summaries carry forward, starting at zero.
+\mysubsection{Feature definitions.}
+The 15 LIWC categories are I, NEGEMO, POSEMO, SAD, ANX, ANGER, DEATH, FEEL, COGPROC, SOCIAL, HEALTH, BIO, FOCUSPAST, FOCUSFUTURE and NEGATE. Each rate is the category count divided by the post's token count, with a denominator of at least one.
+The function-word-focused matching composite uses ARTICLE, AUXVERB, CONJ, ADVERB, PPRON, IPRON, PREP, NEGATE, QUANT and VERB. The four pronoun scores use I, YOU, SHEHE and THEY separately. The five remaining groups use: social (SOCIAL, FRIEND, FAMILY, WE, YOU, THEY, AFFILIATION, DRIVES, POWER, RELIG, HEALTH, WORK, MONEY); positive emotion (POSEMO, REWARD, ACHIEV, JOY, AFFILIATION, CERTAIN, POWER); negative emotion (NEGEMO, SAD, ANX, ANGER, RISK, DEATH, FEAR, DISCREP, TENTAT); cognitive process (CAUSE, DISCREP, INSIGHT, CERTAIN, COGPROC); and perceptual process (SEE, HEAR, FEEL, PERCEPT). These are overlapping, implementation-defined groups; their names do not imply that they isolate psychological constructs. Matching uses $\epsilon=10^{-6}$. Rate-based matching divides comment and parent counts by their respective token counts, each bounded below by one. Parent-dependent current values and changes are zero when the parent is unavailable; other summaries carry forward, starting from zero.
+
+\mysubsection{Sequence model and training.}
+Input projection to 256 dimensions, 3 Transformer encoder layers (4 heads, feed-forward width 2048, dropout 0.3), a two-layer head (256$\rightarrow$64$\rightarrow$1) producing one logit per post, no positional encoding (order enters through the causal mask and the post-index feature), at most 30 epochs, patience 5, weight decay 0.01, gradient clipping 1.0, length-bucketed batches of at most 32 users.
+Hyper-parameters (learning rate $3\cdot10^{-5}$, 256$\times$3) were chosen on a 16-configuration grid by out-of-fold PR-AUC on the 712 training users of an earlier fixed split, using an earlier version of the full feature set; the spread across the grid is about 0.075 PR-AUC.
+$(\theta,k)$ is selected by $F_{\mathrm{lat}}$, ties by F1, then shorter delay, then lower threshold.
+
+\mysubsection{Adapter.}
+Bottleneck adapter and a two-class head on mental/mental-roberta-base (126.8M parameters, 2.13M trained), post-level training with the user label, 3 epochs, learning rate $3\cdot10^{-4}$, batch size 32, maximum length 256, at most 200 random posts per user and epoch, best epoch chosen on 10\% of the fit users.
+In the cross-validation three inner models are trained per outer fold on the outer training users; training users receive the logit of the inner model that did not see them, held-out users the mean of the three.
+
+\mysubsection{TF-IDF.}
+Word 1--2-grams, minimum document frequency 5, at most 200{,}000 terms, sublinear tf, vocabulary fitted on the outer training text without labels; logistic regression ($C=1$, user-weighted, class-balanced); $C$ was fixed and not tuned.
+
+\mysubsection{Single split versus cross-validation.}
+On a fixed split with 21 test positives, the 74-feature set reached PR-AUC .820 on the test users (mean of three seeds), against .753 in repeated cross-validation. Adding relative entropy \cite{varadarajan-etal-2024-archetypes} gave .831 on the fixed split. This feature compares how surprising a post is to language models trained on positive and control posts. We excluded it from cross-validation because it would require refitting those models within folds.
+
+\mysubsection{Compute.}
+The cross-validation (15 outer folds, 15 configurations) and the adapter runs used two 24\,GB GPUs; the sequence models train in one to two minutes per outer fold.
+
+\section{Paired Tests}
+\label{app:pairs}
+
+Table~\ref{tab:pairs} reports the original 22 comparisons. Table~\ref{tab:rq3} gives the five additional comparisons in Table~\ref{tab:key}. For each metric we doubled the smaller of the proportions of paired bootstrap differences at or below zero and at or above zero. We bounded the result between $1/2001$ and 1 before applying Holm correction within each family. We did not adjust across metrics. The intervals describe individual differences. For instance, the 42-feature model's interval for the gain in PR-AUC over PHQ excludes zero, but the adjusted $p$-value for that comparison is .108.
+
+The bootstrap compares scores pooled over users within a repeat. The Nadeau--Bengio test uses the 15 differences between fold scores and accounts for overlapping training sets. For the adapter against PHQ, the fold test gave $p=.030$ for ROC-AUC and the adjusted user bootstrap gave $p=.114$. For the 42-feature model against the 34-feature model the corresponding values were .155 and .0025. The size of the ROC-AUC gain in the latter comparison was .0064. The Holm-adjusted PR-AUC $p$-values were .159 and .075, respectively.
+
+\begin{table*}[t]
+\centering\scriptsize
+\resizebox{\textwidth}{!}{\input{tab_pairs.tex}}
+\caption{Original paired comparisons. Families 1, 2 and 3 cover reference systems, TF-IDF, and feature groups and the context model. Differences are means over three repeats. Holm gives adjusted bootstrap $p$-values. NB gives unadjusted Nadeau--Bengio $p$-values. DeLong tests ROC-AUC. Exact McNemar tests whether the systems differ in classification error. We report the median $p$-value over repeats for DeLong and McNemar as a descriptive summary.}
+\label{tab:pairs}
+\end{table*}
+\begin{table*}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{\input{tab_rq3.tex}}
+\caption{Exploratory comparisons on full histories. The 34-feature model adds three LIWC categories to PHQ. The 42-feature model adds four matching scores to those 34 features. Brackets give pointwise 95\% paired bootstrap intervals. Raw and Holm give bootstrap $p$-values before and after correction over five comparisons per metric. NB uses the same fold test as Table~\ref{tab:pairs}.}
+\label{tab:rq3}
+\end{table*}
+
+\section{LSM Score Split}
+\label{app:lsm}
+
+To see which LSM-style scores carry the signal, we ran three parts of the count-based LSM group alone: the function-word-focused score, the four pronoun scores and the five content and emotion scores. We also ran the rate version of the function-word-focused score.
+Each run uses the same three context features, model, splits and seeds as the main experiments.
+These runs were added after the main results. Each is compared with the context-only control, and the first three also with the full LSM group. These seven comparisons form one Holm family, and the smallest attainable adjusted value is .0035.
+Table~\ref{tab:lsm} shows the results.
+The function-word-focused score alone does not beat the control in PR-AUC. The function-word-focused and pronoun scores are significantly below all ten scores together (PR-AUC differences $-.214$ and $-.098$, Holm $p=.0035$).
+The content and emotion scores alone are within .013 ROC-AUC and .009 PR-AUC of all ten scores, which is not significant.
+The feature counts differ (7 to 73), and the scores also depend on what a user writes and replies to, so the table does not isolate style.
+
+\begin{table*}[t]
+\centering\footnotesize
+\resizebox{\textwidth}{!}{\input{tab_lsm.tex}}
+\caption{Exploratory LSM subsets. ROC-AUC, PR-AUC and F1 are means over repeats. Brackets give 95\% bootstrap intervals. The last two columns give PR-AUC differences from the context model and from all ten scores, with Holm-adjusted $p$-values in parentheses. A dash indicates a comparison we did not make. $^\dagger$This comparison belongs to family 3 in Table~\ref{tab:pairs}.}
+\label{tab:lsm}
+\end{table*}
+
+\section{Self-Report Patterns}
+\label{app:sr}
+
+We looked for a match in the body of a user's submission or comment, ignoring case. We excluded titles and parent text from the search. The original pattern covers phrases such as ``I have depression'', ``my depression'', ``I'm depressed'' and ``diagnosed with depression''. It allows up to two intervening words before ``depression'' in the last example. A phrase can refer to someone other than the writer. The separate vocabulary pattern covers mental health terms such as depression, anxiety, therapy, psychiatric, antidepressant, suicide, bipolar, PTSD and self-harm.
+
+For the error analysis we expanded the first pattern to cover expressions such as ``I've been depressed'', ``diagnosed me with depression'' and ``I have MDD''. We used this later version as a sensitivity check in Appendix~\ref{app:timing}. On full histories, a rule that flagged the first expanded match reached F1 .818 with a median delay of 48.5 posts. We developed the expanded pattern after examining errors, so its score is exploratory.
+
+\begin{table*}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{\input{tab_pre_match.tex}}
+\caption{Performance before the first self-report match. The Early columns count matched positive users flagged strictly earlier in at least two of three repeats. Full F1 uses the entire history. All remaining rates and F1 scores use histories ending just before the first match, retaining all posts for users without a match. Recall covers all 102 positive users and the false positive rate (FPR) covers all 789 controls. Rates and F1 scores are means over repeats. The change in F1 uses paired, unrounded scores with pointwise 95\% bootstrap intervals.}
+\label{tab:pre}
+\end{table*}
+
+\section{Error Categories}
+\label{app:errors}
+
+One author read selected posts from 71 users misclassified by the adapter or the 74-feature model (38 false positives and 33 false negatives). The reader knew which type of error had occurred. We hid the model scores and presented the posts in time order. We included alarm posts, the three posts with the highest held-out adapter scores, the three with the highest PHQ scores, up to ten randomly selected posts with a mental health term and three random posts. We showed up to 1,000 characters per post.
+
+For false positives, we assigned the first category that applied in the order below. The first count in each pair is for the adapter and the second is for the 74-feature model. Ten users in each set described their own depression. Other categories covered another mental health condition or treatment (6 and 9), chronic physical illness (4 and 5), everyday distress (0 and 4) and support for others in mental health communities (1 and 4). The reader found no clear depression-related content for the remaining cases (0 and 2).
+
+For false negatives, the reader found a first-person account of a diagnosis or ongoing depression for 18 of the 20 users missed by the adapter and all 13 additional users missed by the 74-feature model. For the other two users we can only say that the selected posts contained no such statement.
+
+We also examined every occurrence of the expanded pattern. Starting on each matching post we checked whether the sequence score reached $\theta$ at any point in a window of up to 20 posts. This happened in 20\% of the windows for the adapter's false negatives and 96\% for its true positives. A score can reach $\theta$ once without completing the required run of $k$ posts. We counted windows across repeats, so a user could contribute more than one.
+
+\section{Alarms Before the First Match}
+\label{app:timing}
+
+\mysubsection{Criterion for an early alarm.}
+We kept each outer fold's scores, threshold and required run length. If the first match was at post five and three consecutive scores first met the threshold at posts three to five, the alarm for $k=3$ would come on post five. We would exclude it from the early count. Three positive users and one control matched on their first post. They remained in the denominators and had no opportunity for an earlier alarm.
+
+Among the 83 matched positive users, 33 had no early alarm from the adapter in any repeat. Nine had one, five had two and 36 had three. The last two groups give the 41 in Table~\ref{tab:pre}.
+
+\mysubsection{Recall across all positive users.}
+Across the three repeats, the adapter raised an alarm before the original match 127 times, on the matching post five times and later 78 times. In the other 39 evaluations it never raised an alarm. Among the 127 early alarms, the median lead was 47 posts. A user could contribute up to three alarms to that median.
+
+The 127 early alarms give 42.3 per repeat. The adapter also flagged an average of 11 of the 19 positive users with no match. Together they account for 53.3 detections per repeat, or 52.3\% recall. The change from full histories was $-27.1$ percentage points (95\% CI $-35.3$ to $-19.6$). Each bootstrap sample kept both histories for each user together. We did not test differences between models on these shorter histories.
+
+\mysubsection{Sensitivity to the self-report pattern.}
+The original pattern matched 83 positive users and 27 controls. The expanded pattern matched 92 positive users and 31 controls. It could also move the cutoff earlier for someone who matched both patterns. With the expanded pattern the adapter flagged 40 of 92 matched positive users early (43.5\%, 95\% CI 33.7--53.3\%). We cannot interpret the change from 41 to 40 as the loss of one particular user.
+
+Across all 891 users, the adapter's recall was 52.3\% with the original cutoff and 46.4\% with the broader cutoff. Its false alarm rate changed from 2.11\% to 1.99\%. Precision changed little (76.5\% to 75.6\%). Relative to full histories, the change in F1 under the broader cutoff was $-.213$ (95\% CI $[-.289,-.146]$).
+
+\begin{table}[!htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{\input{tab_pre_horizons.tex}}
+\caption{Adapter scores among users with at least $n$ posts left after applying the original cutoff. Pos.\ and Ctrl.\ count eligible users. ROC-AUC and average precision use the score at post $n$. Recall and FPR count alarms by then.}
+\label{tab:horizons}
+\end{table}
+
+\begin{samepage}
+\mysubsection{Ranking after truncation.}
+We kept the 99 positive users and 788 controls with at least one post left and ranked them by the highest probability the adapter model assigned to each user. PR-AUC fell from .793 on the full histories to .711 on the shorter ones. ROC-AUC fell from .963 to .923.
+\par\end{samepage}
+
+For a second comparison we required $n$ available posts and used the score at exactly post $n$ (Table~\ref{tab:horizons}). At ten posts, 86 positive users and 755 controls remained eligible. ROC-AUC was .856, and the adapter had flagged 34.5\% of those 86 positive users. At 100 posts only 36 positive users remained eligible. The rows thus describe different groups. The full-history AUC@$n$ in Table~\ref{tab:early} keeps all users, including those with fewer than $n$ posts.
 
 \end{document}

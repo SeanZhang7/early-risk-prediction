@@ -1,0 +1,12 @@
+\begin{tabular}{lrccccc}
+\toprule
+Configuration & \#feat. & ROC-AUC & PR-AUC & F1 & $\Delta$PR vs control & $\Delta$PR vs all ten \\
+\midrule
+Context only (control) & 3 & .662 [.607, .718] & .333 [.259, .419] & .236 & -- & -- \\
+Function-word score (counts) & 10 & .758 [.710, .806] & .343 [.280, .432] & .303 & +.009 (1) & $-$.214 (.0035) \\
+Function-word score (rates) & 7 & .751 [.705, .796] & .313 [.255, .396] & .347 & $-$.020 (1) & -- \\
+Four pronoun scores & 31 & .829 [.783, .871] & .458 [.385, .547] & .495 & +.125 (.072) & $-$.098 (.0035) \\
+Five content and emotion scores & 38 & .862 [.820, .898] & .547 [.468, .635] & .551 & +.214 (.0035) & $-$.009 (1) \\
+All ten scores (counts) & 73 & .874 [.837, .909] & .556 [.476, .641] & .564 & +.223 (.004)$^\dagger$ & -- \\
+\bottomrule
+\end{tabular}
